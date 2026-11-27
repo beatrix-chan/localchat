@@ -1,5 +1,5 @@
 <h1 align="center">LocalChat</h1>
-<p align="center"><i><a href="https://localsend.org/">LocalSend</a>, but for chatting. More powerful with Rust.</i></p>
+<p align="center"><i><a href="https://localsend.org/">LocalSend</a>, but for chatting</i></p>
 <div align="center">
   <a href="https://kiroween.devpost.com/"><img src="https://img.shields.io/badge/Kiroween_2026-9046ff?style=for-the-badge" alt="Kiroween 2026"></a>
   <a href="https://rust-lang.org/"><img src="https://img.shields.io/badge/Built_with_Rust-000?style=for-the-badge&logo=rust" alt="Built with Rust"></a>
@@ -87,7 +87,17 @@ Browser layout is similar to the TUI's, but everything is more accessible and vi
 `GET /api/sessions/nearby`
 : List discoverable sessions
 
-## License
+## Legal
+
+### Declaration
+
+LocalChat is an independent implementation inspired by [LocalSend], an open-source cross-platform local file-sharing application. LocalChat is not a reproduction, fork, nor extension of the original application of LocalSend and doesn't affiliate with LocalSend and its maintainers. Any LocalSend source code and copyrighted material are properly declared and attributed by a `DECLARATION.md` file at both the [root](/DECLARATION.md) and the [documentation](/docs/DECLARATION.md). You may learn more how this was handled by Kiro [here](/AGENTS.md#localsend-attribution-and-declaration).
+
+We deeply respect the original developers and maintainers of [LocalSend] who created such an amazing product. If LocalChat is ever requested to be taken down by the original developer (Tien Nam Do), the source code and any deployed material will be taken down immediately **without any further questions asked**.
+
+LocalChat is also [licensed](#license) under Apache License, Version 2.0 in respect to LocalSend.
+
+### License
 
 Copyright 2026 Beatrix Chan
 
@@ -106,3 +116,4 @@ limitations under the License.
 [Rust]: https://rust-lang.org/
 [Ratatui]: https://ratatui.rs/
 [Rocket]: https://rocket.rs/
+[LocalSend]: https://localsend.org/
