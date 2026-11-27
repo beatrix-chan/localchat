@@ -18,7 +18,7 @@ One [Rust] workspace with a shared protocol and server, plus two clients ([Ratat
 - `localchat-core`: Protocol types, session, game, validation
 - `localchat-server`: HTTP routes, WebSocket event stream, LAN discovery, file transfer
 - `localchat-tui`: Interactive terminal client (powered by [Ratatui])
-- `localchat-web`: Browser chat and game interface
+- `localchat-web`: Browser chat and game interface (powered by [Rocket])
 - `localchat`: CLI entry point (`--create`, `--join`, `--web`)
 
 ## Usage
