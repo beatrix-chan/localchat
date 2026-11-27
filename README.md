@@ -51,8 +51,8 @@ One [Rust] workspace with a shared protocol and server, plus two clients ([Ratat
   Output:
   ```sh
   LocalChat is running:
-    Local: https://127.0.0.1:8787
-    Network: https://192.168.1.42:8787
+    Local: http://127.0.0.1:8787
+    Network: http://192.168.1.42:8787
   ```
 
 ### Browser
