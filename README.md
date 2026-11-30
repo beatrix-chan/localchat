@@ -7,96 +7,84 @@
   <a href="https://rocket.rs/"><img src="https://img.shields.io/badge/Powered_by_Rocket-D33847?style=for-the-badge&logo=rocket&logoColor=white" alt="Powered by Rocket"></a>
 </div>
 
-## How it works
+> **Status: early planning.** No code exists yet. Everything below describes the planned product and is marked *(planned)*. Nothing here works yet. The plan lives in [AGENTS.md](AGENTS.md), [.kiro/steering](.kiro/steering) and [.kiro/specs/localchat-foundation](.kiro/specs/localchat-foundation).
 
-One [Rust] workspace with a shared protocol and server, plus two clients ([Ratatui] and [Rocket]):
+## What it is *(planned)*
+
+LocalChat lets people create or join temporary chat sessions with a six-digit PIN. Sessions live in memory only and end when the session ends. Planned features:
+
+- Real-time chat with recent history *(planned)*
+- Random display names like `brave-otter-42`, which you can edit *(planned)*
+- Tic-tac-toe *(planned)*
+- File sharing, only if the receiver accepts *(planned)*
+- Nearby sessions, in the TUI only, and only if you turn it on *(planned)*
+
+## Two products, two realms *(planned)*
+
+| Product | Where it runs | Session type |
+| --- | --- | --- |
+| LocalChat TUI (`apps/localchat-tui`) | Your own device, as a local binary | Local network session |
+| LocalChat Web (`apps/localchat-web`) | Render | Hosted web session (public demo) |
+
+> Hosted web sessions are separate from local network sessions. This service does not discover, connect to, or relay messages to sessions running on your local network.
+
+## How it works *(planned)*
+
+One [Rust] workspace with a shared foundation and two apps ([Ratatui] and [Rocket]):
 
 ![LocalChat Architecture](https://github.com/user-attachments/assets/ae95ab73-807d-48c6-bf48-940810c550d0)
 
-**Components**:
+*The picture may show older names. The names below are the planned ones.*
 
-- `localchat-core`: Protocol types, session, game, validation
-- `localchat-server`: HTTP routes, WebSocket event stream, LAN discovery, file transfer
-- `localchat-tui`: Interactive terminal client (powered by [Ratatui])
-- `localchat-web`: Browser chat and game interface (powered by [Rocket])
-- `localchat`: CLI entry point (`--create`, `--join`, `--web`)
+**Crates** *(planned)*:
 
-## Usage
+- `skeleton-core`: protocol, identity, sessions, validation, games, file-transfer rules
+- `skeleton-server`: Rocket and WebSocket server parts
+- `skeleton-tui`: shared [Ratatui] parts
+- `skeleton-web`: shared web parts
 
-### CLI
+**Apps** *(planned)*:
 
-- Launch server and TUI client
-  ```sh
-  localchat
-  ```
-- Start a private session
-  ```sh
-  localchat --create "Alice's room"
-  ```
-  Output: *6-digit pin*
-- Join a known session
-  ```sh
-  localchat --join 123456
-  ```
-  Output: *Chat interface/Error message*
-- Discovery nearby session
-  ```sh
-  localchat discover
-  ```
-  Output: *a grid of nearby online LocalChat users*
-- Browser-accessible server and client
-  ```sh
-  localchat --web
-  ```
-  Output:
-  ```sh
-  LocalChat is running:
-    Local: http://127.0.0.1:8787
-    Network: http://192.168.1.42:8787
-  ```
+- `localchat-tui`: terminal app, hosts or joins local network sessions
+- `localchat-web`: browser app, served by [Rocket]
 
-### Browser
+## Usage *(planned)*
 
-Browser layout is similar to the TUI's, but everything is more accessible and visually-friendly.
+The TUI is planned to use [Clap] with `create`, `join` and `discover` commands. The web app is planned to start with `--web`. Exact flags are not decided yet.
 
-### API
+Web endpoints named in the plan *(planned)*:
 
-[Rocket] handles both the server API and web UI. It supports the following API endpoints:
+- `/healthz`: health check
+- `/api/sessions/<session>/events`: WebSocket event stream
+- `/api/sessions/<session>/files/<transfer>/upload`: file upload, with a one-time token
+- `/docs/`: documentation site
 
-`GET /`
-: web client
+## Development *(planned)*
 
-`POST /api/sessions`
-: Create session
+Prerequisites: Rust and [Zola].
 
-`POST /api/sessions/:id/join`
-: Join using PIN or discovery
+```sh
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p localchat-tui
+cargo run -p localchat-web
+zola build --root docs --output-dir apps/localchat-web/public/docs
+```
 
-`GET /api/sessions/:id/events`
-: WebSocket event stream
-
-`POST /api/sessions/:id/messages`
-: Optional fallback for sending chat
-
-`POST /api/sessions/:id/game/move`
-: Submit a game move
-
-`POST /api/sessions/:id/files`
-: Request or upload a file
-
-`GET /api/sessions/nearby`
-: List discoverable sessions
+These commands will work only after the workspace exists.
 
 ## Legal
 
 ### Declaration
 
-LocalChat is an independent implementation inspired by [LocalSend], an open-source cross-platform local file-sharing application. LocalChat is not a reproduction, fork, nor extension of the original application of LocalSend and doesn't affiliate with LocalSend and its maintainers. Any LocalSend source code and copyrighted material are properly declared and attributed by a `DECLARATION.md` file at both the [root](/DECLARATION.md) and the [documentation](/docs/DECLARATION.md). You may learn more how this was handled by Kiro [here](/AGENTS.md#localsend-attribution-and-declaration).
+LocalChat is an independent implementation inspired by [LocalSend], an open-source cross-platform local file-sharing application. LocalChat is not a reproduction, fork, nor extension of the original application of LocalSend and doesn't affiliate with LocalSend and its maintainers.
+
+The plan is to record any LocalSend material in a `DECLARATION.md` at the repository root and in `docs/` *(planned, these files do not exist yet)*. The rules are in [.kiro/steering/localsend-attribution.md](.kiro/steering/localsend-attribution.md).
 
 We deeply respect the original developers and maintainers of [LocalSend] who created such an amazing product. If LocalChat is ever requested to be taken down by the original developer (Tien Nam Do) of [LocalSend], the source code and any deployed material will be taken down immediately **without any further questions asked**.
 
 LocalChat is also [licensed](#license) under Apache License, Version 2.0 in respect to LocalSend.
-
 ### License
 
 Copyright 2026 Beatrix Chan
@@ -117,3 +105,5 @@ limitations under the License.
 [Ratatui]: https://ratatui.rs/
 [Rocket]: https://rocket.rs/
 [LocalSend]: https://localsend.org/
+[Clap]: https://docs.rs/clap/
+[Zola]: https://www.getzola.org/
