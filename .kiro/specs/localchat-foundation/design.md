@@ -29,7 +29,7 @@ The implementation follows the capability gates in Requirement 20 without imposi
 
 ### Non-goals
 
-This design does not add accounts, persistent chat, cross-server routing, NAT traversal, internet relays, end-to-end encryption, telemetry, a JavaScript framework, a Node frontend pipeline, Docker, a custom domain, or interoperability between local network sessions and hosted web sessions.
+This design does not add accounts, persistent chat, cross-server routing, NAT traversal, internet relays, end-to-end encryption, telemetry, a JavaScript application framework, a Node frontend pipeline, Docker, a custom domain, or interoperability between local network sessions and hosted web sessions. Tailwind CSS and daisyUI loaded directly from the preferred CDN are optional styling dependencies, not a Node toolchain or application framework; LocalChat Web may fall back to a simpler CDN combination or plain application CSS when compatibility requires it.
 
 ### Research findings
 
@@ -41,6 +41,9 @@ The design uses the following current official guidance:
 - Ratatui redraws from the actual frame area and supports deterministic rendering with `TestBackend`. Responsive layout decisions will be pure functions of `Frame::area()`, and narrow/wide layouts will be tested without a real terminal. [Ratatui `Terminal`](https://docs.rs/ratatui/latest/ratatui/struct.Terminal.html), [Ratatui initialization and resize handling](https://docs.rs/ratatui/latest/ratatui/init/index.html)
 - Zola supports out-of-tree builds with `--root` and a separate `--output-dir`; generated documentation can therefore target `apps/localchat-web/public/docs` without mixing source content with the live UI. [Zola CLI usage](https://www.getzola.org/documentation/getting-started/cli-usage/)
 - Render requires a public web service to bind to `0.0.0.0` and recommends reading its port from `PORT`. The hosted adapter will apply those values only in hosted mode. [Render web-service port binding](https://render.com/docs/web-services#port-binding)
+- daisyUI 5 documents a no-install CDN setup that loads its stylesheet together with the Tailwind CSS 4 browser runtime from jsDelivr. This is the preferred frontend styling integration for the Public Demo, with simpler CDN and plain-CSS fallbacks retained for compatibility. [daisyUI CDN installation](https://daisyui.com/docs/cdn/)
+- Tailwind CSS documents `@tailwindcss/browser@4` for browser-side use without a build step and supports Tailwind-aware custom CSS. Tailwind describes this browser CDN as development-oriented; LocalChat explicitly accepts that tradeoff for the limited Public Demo to avoid a Node frontend pipeline. A production expansion beyond the Public Demo must revisit this decision. [Tailwind CSS Play CDN](https://tailwindcss.com/docs/installation/play-cdn)
+- daisyUI documents custom CDN themes through theme CSS variables selected with `data-theme`. LocalChat keeps its application-specific light and dark theme definitions in `apps/localchat-web/style.css`. [daisyUI themes](https://daisyui.com/docs/themes/)
 
 No Cargo manifests exist yet, so exact crate versions will be selected during workspace initialization after compatibility checks. The design names APIs and ownership boundaries without adding dependencies or application code.
 
@@ -495,9 +498,26 @@ Shared widgets include first-run name input, chat list, input editor, participan
 
 #### Browser shell
 
-Shared Web components provide semantic HTML, responsive CSS, and small JavaScript modules for bootstrap, WebSocket connection, event reduction, rendering, form submission, focus management, announcements, and origin-based URL construction. There is no frontend framework or Node build pipeline.
+Shared Web components provide semantic HTML, responsive styling, and small JavaScript modules for bootstrap, WebSocket connection, event reduction, rendering, form submission, focus management, announcements, and origin-based URL construction. Tailwind CSS utilities and daisyUI components may style the semantic browser shell, but there is no JavaScript application framework, Node runtime, package-manager step, bundler, or frontend build pipeline.
 
-The page contains named header, chat, participants/server, composer, action, game, and status regions. Focus remains visible. Errors and connection changes use an appropriate live status region. On narrow screens, participants and chat remain keyboard-accessible controls; opening a game never destroys the chat DOM or its scroll state.
+The preferred browser HTML head integration is:
+
+```html
+<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+```
+
+The application uses the existing `apps/localchat-web/style.css` as its single application-specific styling source. Shared components may use Tailwind CSS and daisyUI classes without moving application branding or theme values into `skeleton-web`. The CDN is an intentional Public Demo exception to Tailwind's development-oriented Play CDN guidance; the limited demo accepts this external runtime dependency in exchange for avoiding a Node toolchain.
+
+CDN loading is an implementation choice rather than a dependency of browser behavior. If the preferred Tailwind CSS and daisyUI combination cannot reliably load or process the custom theme, implementation follows this order:
+
+1. Fix the loading or compatibility issue while keeping the preferred CDN combination.
+2. Simplify the CDN integration, including removing daisyUI and adapting `style.css` for Tailwind-only use when that resolves the issue.
+3. If no CDN framework approach is reliable, remove the framework CDN tags and adapt `style.css` into plain CSS for LocalChat Web.
+
+Every path keeps `style.css` focused on rules used by LocalChat Web. Do not copy complete framework distributions, generated utility catalogs, or large unused component sets into the repository. Prefer small reusable selectors and existing CSS custom properties over duplicated declarations. No fallback may introduce Node or a frontend build step.
+
+The page contains named header, chat, participants/server, composer, action, game, and status regions. Focus remains visible. Errors and connection changes use an appropriate live status region. On narrow screens, participants and chat remain keyboard-accessible controls; opening a game never destroys the chat DOM or its scroll state. Semantic structure, accessible names, keyboard behavior, and live statuses do not depend on Tailwind or daisyUI classes.
 
 #### State reduction
 
@@ -513,7 +533,7 @@ The TUI binary composes `Realm::LocalNetwork`, `skeleton-core`, `skeleton-server
 
 #### LocalChat Web
 
-The Web binary composes `Realm::HostedWeb`, `skeleton-core`, `skeleton-server`, `skeleton-web`, the browser shell, existing favicon assets, and the `/docs` static mount. It contains no dependency, import, feature flag, generated source, or build step from `localchat-tui` or `skeleton-tui`. It displays “Hosted web session”, “Public demo”, and the exact Isolation Notice. It never mounts LAN discovery and never connects to a TUI server. The Web application can be developed and verified as soon as these Web-relevant shared components are available, regardless of LocalChat TUI status.
+The Web binary composes `Realm::HostedWeb`, `skeleton-core`, `skeleton-server`, `skeleton-web`, the browser shell, the existing `apps/localchat-web/style.css`, existing favicon assets, and the `/docs` static mount. Its preferred HTML head loads daisyUI 5 and the Tailwind CSS 4 browser runtime through jsDelivr; a Tailwind-only or plain-CSS fallback may replace those tags when required for reliable compatibility. It contains no dependency, import, feature flag, generated source, or build step from `localchat-tui` or `skeleton-tui`, and every styling path adds no Node or frontend package-manager build step. It displays “Hosted web session”, “Public demo”, and the exact Isolation Notice. It never mounts LAN discovery and never connects to a TUI server. The Web application can be developed and verified as soon as these Web-relevant shared components are available, regardless of LocalChat TUI status.
 
 ### Documentation system
 
@@ -1123,6 +1143,10 @@ Property 37 is executed in this post-development review harness with generated c
 
 - Ratatui uses `TestBackend` at configured wide, narrow, and minimum supported dimensions. Buffer snapshots assert region presence and layout invariants without coupling every cell to styling.
 - Browser tests use DOM-level fixtures to verify labels, roles, live regions, keyboard submission, focus restoration, responsive controls, and scroll reducer behavior.
+- Browser-shell tests verify the tags required by the selected styling path, the `apps/localchat-web/style.css` reference, and the absence of a Node/package-manager build requirement.
+- If implementation selects a simpler CDN or plain-CSS fallback, tests verify that selected result without requiring dormant implementations of the rejected styling options.
+- Static checks reject vendored framework distributions, generated utility catalogs, duplicate theme files, and unused bulk component CSS in `apps/localchat-web/style.css`; no arbitrary byte threshold replaces review of whether each rule supports the application.
+- Accessibility tests verify that semantic regions, names, keyboard operation, focus behavior, and live status announcements remain defined independently of Tailwind utility and daisyUI component classes.
 - CSS breakpoint checks assert state/region availability; visual appearance may use lightweight snapshots, but semantic interaction tests remain authoritative.
 
 #### Documentation and declaration checks

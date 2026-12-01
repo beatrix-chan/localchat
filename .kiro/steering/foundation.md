@@ -80,9 +80,12 @@ This crate provides reusable web components.
 Include:
 
 - Rocket static-asset serving
-- Minimal HTML, CSS, and JavaScript chat components
+- Semantic HTML and small JavaScript chat components
+- Reusable styling class patterns for the preferred Tailwind CSS 4 and daisyUI 5 CDN shell and its simpler fallbacks
 - Origin-based WebSocket URL helper
 - Participant list, message list, composer, and status components
 - Reusable game-board rendering patterns
+
+LocalChat Web prefers Tailwind CSS and daisyUI through CDN tags, but `skeleton-web` must also permit Tailwind-only or plain-CSS presentation when compatibility requires it. No styling path may add Node, npm, a bundler, or frontend-generated artifacts. Keep the application-specific theme and fallback CSS in `apps/localchat-web/style.css`; do not move branding or theme values into this shared crate. Do not vendor framework distributions or generated utility catalogs into either location.
 
 Do not include LocalChat-specific UI, branding, or product flows.

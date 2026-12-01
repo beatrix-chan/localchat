@@ -69,7 +69,30 @@ Rules:
 
 Use Rocket for the server and browser-client host. Use `rocket_ws` for WebSocket communication.
 
-The initial browser UI should use plain HTML, CSS, and a small amount of JavaScript. Avoid React, Vue, Svelte, bundlers, or a Node-based frontend toolchain unless there is a clear need.
+The browser UI uses semantic HTML, a small amount of JavaScript, and the simplest reliable styling path. The preferred path is Tailwind CSS 4 plus daisyUI 5 loaded from a CDN. No path permits React, Vue, Svelte, another JavaScript application framework, Node, npm, a bundler, or a frontend build pipeline.
+
+Prefer these tags in the browser HTML `<head>`:
+
+```html
+<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+```
+
+Use the existing `apps/localchat-web/style.css` as the single application-specific stylesheet and theme source. Do not create another LocalChat Web theme file or move its theme values into `skeleton-web`. Shared Web components may own reusable semantic markup and styling class patterns; application branding and theme values remain under `apps/localchat-web`.
+
+If the preferred CDN combination does not load reliably or is incompatible with the theme, follow this fallback order:
+
+1. Diagnose and fix the preferred Tailwind CSS and daisyUI integration without introducing a build tool.
+2. Simplify the CDN integration. Removing daisyUI, retaining Tailwind CSS, and adapting `style.css` for non-daisyUI use is an acceptable next option.
+3. If a reliable CDN framework integration is still not possible, remove all framework CDN tags and adapt `style.css` into plain CSS for LocalChat Web.
+
+Do not skip directly to a larger or more complicated toolchain. Each fallback must preserve the browser shell's behavior and accessibility.
+
+Keep `style.css` focused and small. Include only selectors, custom properties, and declarations used by LocalChat Web. Reuse variables and shared selectors where that improves clarity. Do not paste or generate complete Tailwind, daisyUI, reset, utility, or component libraries into the file. Do not replace a CDN dependency with a vendored framework stylesheet. No fixed byte budget is required unless one is established later, but stylesheet growth must be justified by used interface behavior.
+
+The Tailwind browser CDN requires no local build step. Tailwind documents it as development-oriented, but its use here is an explicit tradeoff for the limited Public Demo. Reassess the delivery method before treating LocalChat Web as a production service beyond the Public Demo.
+
+Keep semantic structure, accessible names, keyboard behavior, focus indicators, and live status announcements independent of Tailwind utility or daisyUI component classes. A CDN or styling failure must not change session authorization, protocol behavior, or server-side validation.
 
 ## Web layout draft
 
