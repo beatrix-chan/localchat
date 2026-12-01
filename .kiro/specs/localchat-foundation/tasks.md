@@ -6,14 +6,14 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
 ## Tasks
 
-- [ ] 1. Initialize the Rust workspace and dependency boundaries
-  - [ ] 1.1 Create the workspace and six crate manifests
+- [x] 1. Initialize the Rust workspace and dependency boundaries
+  - [x] 1.1 Create the workspace and six crate manifests
     - Create the root Rust 2021 workspace and manifests for the four shared crates and two application crates.
     - Declare only the dependency directions approved in the design; keep each application independent of the other application and its interface crate.
     - Add baseline library or binary entry points so every workspace member can compile independently.
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 20.1_
 
-  - [ ] 1.2 Add deterministic foundation primitives
+  - [x] 1.2 Add deterministic foundation primitives
     - Implement injected clock and random-source traits, deterministic test implementations, canonical timestamps, and strongly typed identifiers.
     - Add redacted secret wrappers for PINs, reconnect credentials, and upload tokens without exposing secret values through formatting.
     - _Requirements: 3.2, 5.1, 15.4, 17.15_

@@ -1,0 +1,15 @@
+[workspace]
+members = [
+    "apps/localchat-tui",
+    "apps/localchat-web",
+    "crates/skeleton-core",
+    "crates/skeleton-server",
+    "crates/skeleton-tui",
+    "crates/skeleton-web",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+publish = false
