@@ -1,6 +1,7 @@
 //! Strongly typed, bounded, URL-safe identifiers.
 
 use crate::{RandomError, RandomSource};
+use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use std::error::Error;
 use std::fmt;
 use std::str::FromStr;
@@ -101,6 +102,19 @@ macro_rules! define_identifier {
 
             fn from_str(value: &str) -> Result<Self, Self::Err> {
                 Self::parse(value)
+            }
+        }
+
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let value = String::deserialize(deserializer)?;
+                Self::parse(value).map_err(de::Error::custom)
             }
         }
     };
@@ -212,6 +226,25 @@ mod tests {
                 expected_prefix: "ses"
             })
         );
+    }
+
+    #[test]
+    fn identifiers_serialize_as_strings_and_validate_on_deserialize(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let request = RequestId::parse("req_000102030405060708090a0b0c0d0e0f")?;
+        let json = serde_json::to_string(&request)?;
+        assert_eq!(json, "\"req_000102030405060708090a0b0c0d0e0f\"");
+        assert_eq!(serde_json::from_str::<RequestId>(&json)?, request);
+
+        for invalid in [
+            "\"ses_000102030405060708090a0b0c0d0e0f\"",
+            "\"req_000102030405060708090A0B0C0D0E0F\"",
+            "\"req_18\"",
+            "18",
+        ] {
+            assert!(serde_json::from_str::<RequestId>(invalid).is_err());
+        }
+        Ok(())
     }
 
     #[test]
