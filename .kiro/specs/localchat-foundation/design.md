@@ -850,7 +850,7 @@ For all supported protocol events, serialization produces a JSON envelope with s
 
 ### Property 7: Protocol version and unknown-event handling
 
-For all structurally valid envelopes, version `1` known events dispatch according to version 1, unsupported major versions return a typed unsupported-version error, and unknown event names under version `1` produce a non-fatal unknown-event outcome rather than a connection-termination instruction.
+For all structurally valid envelopes, version `1` known events dispatch according to version 1, unsupported major versions return a typed unsupported-version error, and unknown event names under version `1` produce a non-fatal unknown-event outcome rather than a connection-termination instruction. The same applies to `system.error` codes: a known code with its exact canonical message decodes as a typed error, a known code with mismatched text is malformed without surfacing that text, and an unknown code under version `1` produces a non-fatal local-fallback outcome that keeps only validated correlation metadata and bounded diagnostics.
 
 **Validates: Requirements 4.5, 4.6, 4.7**
 
@@ -1043,12 +1043,14 @@ Core defines a closed `DomainError` hierarchy with stable protocol codes and saf
 ```rust
 pub struct ErrorPayload {
     pub code: ErrorCode,
-    pub message: String,
+    pub message: &'static str, // always the canonical safe message for `code`
     pub request_id: Option<RequestId>,
     pub field: Option<String>,
     pub retry_after_ms: Option<u64>,
 }
 ```
+
+Server-side construction always derives `message` from `ErrorCode::safe_message()`; callers cannot supply text. On receive, a known code's message must equal its canonical message exactly, compared as UTF-8 bytes. This exact-match check is in addition to the existing length bound (256 bytes), not a replacement for it. A mismatch makes the payload malformed: the received text is discarded and is never displayed or logged.
 
 The transport preserves `request_id` only after it passes size and syntax checks. Error messages identify corrective action without revealing whether a protected session, participant, or transfer exists.
 
@@ -1070,6 +1072,11 @@ The transport preserves `request_id` only after it passes size and syntax checks
 ### Recovery rules
 
 - Unknown version-1 event names are recorded as bounded metadata and ignored without disconnecting.
+- Error-code compatibility is handled by the enclosing two-stage codec for `system.error`, before conversion to the closed `ErrorPayload`. The current `ErrorPayload` decoder rejects unknown codes and is not changed by this rule. Stage one reads a bounded code token together with the already-validated envelope correlation metadata. Stage two maps the token to the local `ErrorCode` set and validates the canonical message:
+  - Known code with its exact canonical message: a normal typed error.
+  - Known code with a mismatched message: a malformed error payload. The peer text is discarded and not displayed or logged. An isolated violation keeps the connection open; the existing repeated or unsafe protocol-violation policy may close it.
+  - Unknown code under a supported major version: a non-fatal compatibility outcome, distinct from `UnknownEventEnvelope`. Only validated correlation metadata needed to resolve the request is kept. The peer message and any other untrusted display text are discarded. The UI shows a fixed local fallback, for example `This server returned an error this client does not recognize.` The raw code may be kept only as bounded, escaped diagnostic metadata and is never shown as user-facing text. The connection stays open.
+- Error codes are closed and stable for senders within a protocol major version, and adding a new code is a backward-compatible extension. The wire code and its canonical safe message form one versioned compatibility contract. Changing the canonical message of an existing code is wire-incompatible, because exact-match decoding rejects it, so it must not happen in protocol v1 and requires a new major version. Local UI wording changes map the unchanged code to local UI copy outside the wire payload instead of changing `safe_message()`. Version 1 stays the current version, and there is no minor-version negotiation.
 - Broadcast lag triggers a canonical snapshot/resynchronization path. The client does not guess missing state.
 - Disconnect moves an admitted participant into grace state. It does not immediately transfer host authority or delete identity.
 - Temporary-file errors revoke authorization and initiate idempotent cleanup. A failed deletion is retried without restoring download access.
@@ -1105,7 +1112,8 @@ Each test includes a comment with this exact form:
 
 Generators enforce valid preconditions for legal-state properties and deliberately generate invalid combinations for rejection properties. Specialized strategies cover:
 
-- supported and unknown protocol envelopes;
+- supported and unknown protocol envelopes, including every known error code/canonical-message pair, known codes paired with bounded ASCII and non-ASCII mismatched text, and unknown error codes;
+- a compatibility guard that fails when the canonical message of an existing v1 error code changes, so such a change is gated by a new major version;
 - valid/invalid display-name strings and boundary byte lengths;
 - session lifecycle command sequences;
 - timestamp ties and history capacities;
