@@ -23,18 +23,18 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify each application and its relevant shared crates can be selected and compiled without selecting the other application.
     - _Requirements: 2.5, 17.11, 20.1_
 
-- [ ] 2. Implement Core errors, identity, and protocol
-  - [ ] 2.1 Implement typed errors and safe protocol error payloads
+- [x] 2. Implement Core errors, identity, and protocol
+  - [x] 2.1 Implement typed errors and safe protocol error payloads
     - Define the closed domain error hierarchy, stable error codes, safe messages, field metadata, and bounded retry metadata using `thiserror`.
     - Keep internal causes and secrets out of client-visible payloads.
     - _Requirements: 1.5, 4.6, 5.4, 5.5, 7.6, 11.5, 14.4_
 
-  - [ ] 2.2 Implement display-name generation, validation, and disambiguation
+  - [x] 2.2 Implement display-name generation, validation, and disambiguation
     - Add curated adjective and animal modules, cryptographically sourced generation, configurable byte-length validation, sanitization, and participant-ID-based duplicate presentation data.
     - Expose pure Core APIs usable by both product clients and server-side revalidation.
     - _Requirements: 3.1, 3.2, 3.3, 3.6, 3.7, 3.10, 15.7_
 
-  - [ ] 2.3 Implement the version 1 protocol type hierarchy and codec
+  - [x] 2.3 Implement the version 1 protocol type hierarchy and codec
     - Define direction-specific event enums and envelope types for identity, session, presence, chat, game, transfer, and system families.
     - Implement stable dotted event names, readable JSON encoding, two-stage decoding, correlation rules, version checks, and non-fatal unknown-event outcomes.
     - Include the complete transfer event contract even when the runtime capability is disabled.
