@@ -266,9 +266,12 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
 - [ ] 9. Build the independent LocalChat Web core-capability work stream
   - [ ] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
-    - Build semantic HTML, responsive CSS, and small JavaScript modules for onboarding, canonical event reduction, chat scrolling, participants, composer, actions, live statuses, focus, and origin-derived HTTP/WebSocket URLs.
-    - Keep game and file controls capability-gated and use no frontend framework or Node build pipeline.
-    - _Requirements: 2.4, 2.8, 6.4, 7.8, 7.9, 9.1, 9.2, 9.3, 9.4, 9.6, 9.9, 19.5, 19.7_
+    - Build semantic HTML, responsive styling, and small JavaScript modules for onboarding, canonical event reduction, chat scrolling, participants, composer, actions, live statuses, focus, and origin-derived HTTP/WebSocket URLs.
+    - First integrate the preferred daisyUI 5 and Tailwind CSS 4 jsDelivr tags with the existing `apps/localchat-web/style.css` theme.
+    - If compatibility or loading issues remain after attempting a fix, simplify to a compatible CDN method such as Tailwind-only and adapt `style.css`; if no CDN framework method is reliable, remove the framework CDN tags and adapt `style.css` to plain CSS.
+    - Keep `style.css` application-specific and small: include only used rules, do not vendor framework distributions or generated utility catalogs, and do not create duplicate theme stylesheets.
+    - Keep game and file controls capability-gated. Use no JavaScript application framework, Node runtime, package manager, bundler, or frontend build pipeline, and keep semantic accessibility behavior independent of styling classes.
+    - _Requirements: 2.4, 2.8, 6.4, 7.8, 7.9, 9.1, 9.2, 9.3, 9.4, 9.6, 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 19.5, 19.7_
 
   - [ ] 9.2 Implement the LocalChat Web application shell and core flows
     - Compose only `skeleton-core`, `skeleton-server`, and `skeleton-web` for `Realm::HostedWeb`.
@@ -282,8 +285,9 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - **Validates: Requirements 9.3, 9.4, 18.3, 19.5, 19.7**
 
   - [ ]* 9.4 Add LocalChat Web core integration tests
-    - Test hosted-web creation/join, onboarding, presence, chat history, scroll behavior, semantic controls, focus, status announcements, icons, hosted/public-demo copy, exact isolation text, and independence from TUI workspace members.
-    - _Requirements: 1.2, 1.4, 1.7, 2.8, 3.5, 6.4, 7.5, 7.8, 7.9, 9.1, 9.2, 9.5, 17.10_
+    - Test hosted-web creation/join, onboarding, presence, chat history, scroll behavior, semantic controls, focus, status announcements, icons, hosted/public-demo copy, exact isolation text, the selected styling path and stylesheet loading, focused stylesheet contents, styling-independent accessibility, and independence from TUI workspace members and Node frontend tooling.
+    - Do not retain or test unused fallback implementations once a reliable styling path is selected.
+    - _Requirements: 1.2, 1.4, 1.7, 2.8, 3.5, 6.4, 7.5, 7.8, 7.9, 9.1, 9.2, 9.5, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 17.10, 17.16_
 
 - [ ] 10. Checkpoint - Verify both independent core-capability work streams
   - Ensure each product independently passes identity, session, presence, and chat integration tests with only its relevant shared crates, ask the user if questions arise.

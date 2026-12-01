@@ -58,6 +58,25 @@ Do not set `rootDir` to `apps/localchat-web` while that application depends on s
 - Apply strict rate limits, participant limits, message limits, upload limits, and display-name change limits.
 - Remove all session state when the process restarts or a session ends
 
+### Public Demo frontend styling
+
+The preferred Public Demo styling path loads daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr. This is an approved exception to the otherwise local Rust and Zola build and must not add Node, npm, a bundler, or a frontend build command.
+
+Prefer these HTML head tags:
+
+```html
+<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+```
+
+Serve `apps/localchat-web/style.css` as the single application-specific styling source. If the preferred combination cannot load reliably, first attempt to correct its integration. Then simplify to a compatible CDN method such as Tailwind-only and adapt `style.css`. If no CDN framework method is reliable, remove the framework CDN tags and adapt `style.css` to plain CSS.
+
+None of these choices changes the Render `buildCommand` or `startCommand`. Do not replace failed CDN loading with Node tooling or vendored framework CSS. Keep `style.css` limited to rules used by LocalChat Web rather than copying complete framework, utility, reset, or component stylesheets into the repository.
+
+The service health endpoint, server behavior, semantic HTML, and accessible interaction must not depend on successful CDN loading.
+
+If a Content Security Policy is added, allow only the application origin and the CDN resources selected by the final styling path. Do not allow arbitrary third-party stylesheet or script sources.
+
 ### Render public demo limitations
 
 The Render public demo must not:

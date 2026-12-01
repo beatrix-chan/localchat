@@ -11,7 +11,7 @@ This document defines the complete LocalChat project foundation and its two prod
 - **Core**: The `skeleton-core` crate that owns protocol types, identity rules, session rules, chat rules, game rules, transfer metadata, validation, and typed errors.
 - **Shared_Server**: The `skeleton-server` crate that owns reusable Rocket and WebSocket server components.
 - **Shared_TUI**: The `skeleton-tui` crate that owns reusable Ratatui components.
-- **Shared_Web**: The `skeleton-web` crate that owns reusable plain-HTML, CSS, JavaScript, and Rocket static-serving components.
+- **Shared_Web**: The `skeleton-web` crate that owns reusable semantic HTML, Tailwind CSS and daisyUI class patterns, small JavaScript modules, and Rocket static-serving components without a Node frontend toolchain.
 - **LocalChat_TUI**: The terminal product that hosts or joins Local_Network_Sessions and includes both a client and a local server.
 - **LocalChat_Web**: The browser product and Rocket service that hosts Hosted_Web_Sessions.
 - **Local_Network_Session**: A temporary session hosted by a LocalChat_TUI process on a user device or local-area network.
@@ -205,6 +205,12 @@ This document defines the complete LocalChat project foundation and its two prod
 7. THE LocalChat_Web SHALL identify each active Session as a Hosted web session.
 8. WHILE a Game view is open on a viewport that cannot display the Game view and Chat_History side by side, THE LocalChat_Web SHALL present Chat_History, distinct from the Game view, in a separate adjacent region, accessible tab, or collapsible control.
 9. WHEN validation or connection processing fails, THE LocalChat_Web SHALL display the typed error in a visible status region.
+10. THE LocalChat_Web SHOULD first load daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr by including the preferred CDN tags in the browser HTML head.
+11. IF the preferred Tailwind CSS and daisyUI CDN integration is incompatible with the browser shell or custom theme, THEN THE LocalChat_Web SHALL first attempt a simpler compatible CDN integration, including Tailwind CSS without daisyUI where appropriate, and adapt `apps/localchat-web/style.css` accordingly.
+12. IF a compatible CDN styling integration cannot be made reliable, THEN THE LocalChat_Web SHALL remove the CDN framework dependencies and adapt `apps/localchat-web/style.css` into plain CSS for the browser shell.
+13. THE LocalChat_Web SHALL keep `apps/localchat-web/style.css` as the single application-specific styling source, include only rules used by LocalChat Web, and SHALL NOT vendor complete framework stylesheets or generated utility catalogs into it.
+14. THE LocalChat_Web SHALL add no Node runtime, JavaScript package manager, bundler, or frontend build pipeline for any preferred or fallback styling approach.
+15. THE LocalChat_Web SHALL retain semantic HTML, accessible names, keyboard operation, focus indicators, and live status behavior independently of visual utility or component classes.
 
 ### Requirement 10: LAN discovery boundaries
 
@@ -349,6 +355,7 @@ This document defines the complete LocalChat project foundation and its two prod
 13. WHEN a contributor validates the workspace, THE workspace SHALL pass `cargo clippy --workspace --all-targets -- -D warnings`.
 14. WHEN a contributor validates the workspace, THE workspace SHALL pass `cargo test --workspace`.
 15. THE test suites SHALL use deterministic clocks, random sources, and network abstractions for behavior affected by timing, randomness, or LAN_Discovery.
+16. THE LocalChat_Web test suite SHALL verify the selected styling path, `apps/localchat-web/style.css`, the absence of vendored framework CSS, and the absence of a Node frontend build requirement.
 
 ### Requirement 18: Render Public Demo deployment
 
@@ -368,6 +375,7 @@ This document defines the complete LocalChat project foundation and its two prod
 10. THE Render deployment SHALL start only LocalChat_Web.
 11. WHEN the Render service restarts, THE LocalChat_Web SHALL restore no Hosted_Web_Sessions, Chat_History, Participant data, Game_State, or uploaded files.
 12. THE Public_Demo SHALL identify hosted communication as ephemeral and separate from Local_Network_Sessions.
+13. THE Public_Demo SHOULD prefer the daisyUI 5 stylesheet and Tailwind CSS 4 browser runtime from jsDelivr, but SHALL permit a simpler CDN integration or plain application CSS when required for reliable loading and compatibility, without adding Node or changing the repository-root Rust and Zola deployment build.
 
 ### Requirement 19: Configuration and network defaults
 
