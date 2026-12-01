@@ -261,7 +261,7 @@ pub struct FileRequestReceived {
 }
 
 /// `file.authorized`: gives the sender a one-time upload authorization.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct FileAuthorized {
     /// The authorized transfer.
@@ -428,6 +428,30 @@ impl TransferEvent {
         })
     }
 }
+
+impl PartialEq for FileAuthorized {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            transfer_id,
+            upload_url,
+            upload_token,
+            expires_at,
+        } = self;
+        let Self {
+            transfer_id: other_transfer_id,
+            upload_url: other_upload_url,
+            upload_token: other_upload_token,
+            expires_at: other_expires_at,
+        } = other;
+        let token_equal = upload_token.ct_eq(other_upload_token);
+        transfer_id == other_transfer_id
+            && upload_url == other_upload_url
+            && expires_at == other_expires_at
+            && token_equal
+    }
+}
+
+impl Eq for FileAuthorized {}
 
 #[cfg(test)]
 mod tests {

@@ -40,7 +40,7 @@ pub struct SessionCreate {
 }
 
 /// `session.join`: asks to join the session protected by `pin`.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SessionJoin {
     /// The realm the client expects; a mismatch is an isolation error.
@@ -53,7 +53,7 @@ pub struct SessionJoin {
 }
 
 /// `session.reconnect`: restores a participant with server-issued state.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SessionReconnect {
     /// The realm the client expects; a mismatch is an isolation error.
@@ -81,7 +81,7 @@ pub struct SessionLeave {}
 pub struct SessionClose {}
 
 /// `session.created`: the new session as seen by its host.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SessionCreated {
     /// The host's participant identifier.
@@ -108,7 +108,7 @@ pub struct SessionJoinPending {
 }
 
 /// `session.joined`: the sender was admitted or restored.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct SessionJoined {
     /// The sender's participant identifier.
@@ -223,5 +223,113 @@ impl SessionEvent {
             EventType::SessionClosed => serde_json::from_value(payload).map(Self::Closed),
             _ => return None,
         })
+    }
+}
+
+impl PartialEq for SessionJoin {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            realm,
+            pin,
+            display_name,
+        } = self;
+        let Self {
+            realm: other_realm,
+            pin: other_pin,
+            display_name: other_display_name,
+        } = other;
+        // Evaluate every field so the PIN comparison is not skipped.
+        let pin_equal = pin.ct_eq(other_pin);
+        realm == other_realm && display_name == other_display_name && pin_equal
+    }
+}
+
+impl Eq for SessionJoin {}
+
+impl PartialEq for SessionReconnect {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            realm,
+            reconnect_credential,
+        } = self;
+        let Self {
+            realm: other_realm,
+            reconnect_credential: other_reconnect_credential,
+        } = other;
+        let credential_equal = reconnect_credential.ct_eq(other_reconnect_credential);
+        realm == other_realm && credential_equal
+    }
+}
+
+impl Eq for SessionReconnect {}
+
+impl PartialEq for SessionCreated {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            participant_id,
+            pin,
+            reconnect_credential,
+            session,
+        } = self;
+        let Self {
+            participant_id: other_participant_id,
+            pin: other_pin,
+            reconnect_credential: other_reconnect_credential,
+            session: other_session,
+        } = other;
+        let pin_equal = pin.ct_eq(other_pin);
+        let credential_equal = reconnect_credential.ct_eq(other_reconnect_credential);
+        participant_id == other_participant_id
+            && session == other_session
+            && pin_equal
+            && credential_equal
+    }
+}
+
+impl Eq for SessionCreated {}
+
+impl PartialEq for SessionJoined {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            participant_id,
+            reconnect_credential,
+            restored,
+            session,
+        } = self;
+        let Self {
+            participant_id: other_participant_id,
+            reconnect_credential: other_reconnect_credential,
+            restored: other_restored,
+            session: other_session,
+        } = other;
+        let credential_equal = reconnect_credential.ct_eq(other_reconnect_credential);
+        participant_id == other_participant_id
+            && restored == other_restored
+            && session == other_session
+            && credential_equal
+    }
+}
+
+impl Eq for SessionJoined {}
+
+#[cfg(test)]
+mod tests {
+    use super::SessionJoin;
+    use crate::protocol::identity::RequestedDisplayName;
+    use crate::{Pin, Realm, SecretError};
+
+    fn join(pin: &str) -> Result<SessionJoin, SecretError> {
+        Ok(SessionJoin {
+            realm: Realm::LocalNetwork,
+            pin: Pin::new(pin)?,
+            display_name: RequestedDisplayName::new("calm-otter-07"),
+        })
+    }
+
+    #[test]
+    fn session_join_equality_depends_on_the_pin() -> Result<(), SecretError> {
+        assert_eq!(join("123456")?, join("123456")?);
+        assert_ne!(join("123456")?, join("123457")?);
+        Ok(())
     }
 }
