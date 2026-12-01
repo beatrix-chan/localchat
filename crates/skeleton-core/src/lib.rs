@@ -6,6 +6,7 @@ pub mod identifier;
 pub mod identity;
 pub mod protocol;
 pub mod random;
+pub mod realm;
 pub mod secret;
 
 pub use clock::{Clock, ClockError, DeterministicClock, SystemClock, Timestamp, TimestampError};
@@ -15,8 +16,8 @@ pub use error::{
     ProtocolError, SessionError, TransferError, UnavailableReason,
 };
 pub use identifier::{
-    ConnectionId, DiscoveryId, GameId, IdentifierError, MessageId, ParticipantId, RequestId,
-    SessionId, TransferId,
+    ConnectionId, DiscoveryId, GameId, IdentifierError, InvitationId, JoinRequestId, MessageId,
+    ParticipantId, RequestId, SessionId, TransferId,
 };
 pub use identity::{
     generate_display_name, initial_display_name, label_participants, sanitize_display_name,
@@ -24,8 +25,11 @@ pub use identity::{
     NamePolicy, NamePolicyError, ParticipantLabel,
 };
 pub use protocol::{
-    ErrorCode, ErrorField, ErrorPayload, InvalidErrorField, InvalidErrorPayload,
-    MAX_ERROR_FIELD_BYTES, MAX_ERROR_MESSAGE_BYTES, MAX_RETRY_AFTER_MS,
+    ClientEnvelope, ClientEvent, DecodeError, DecodeOutcome, Envelope, ErrorCode, ErrorField,
+    ErrorPayload, EventType, InvalidErrorField, InvalidErrorPayload, JsonCodec, ProtocolCodec,
+    ServerDecodeOutcome, ServerEnvelope, ServerEvent, MAX_ERROR_FIELD_BYTES,
+    MAX_ERROR_MESSAGE_BYTES, MAX_RETRY_AFTER_MS, PROTOCOL_VERSION,
 };
 pub use random::{DeterministicRandomSource, RandomError, RandomSource};
+pub use realm::Realm;
 pub use secret::{Pin, ReconnectCredential, SecretError, SecretString, UploadToken};

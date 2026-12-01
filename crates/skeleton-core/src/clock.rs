@@ -1,5 +1,6 @@
 //! Injectable time sources and canonical timestamps.
 
+use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,8 +8,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// A canonical wall-clock timestamp expressed as milliseconds since the Unix epoch.
 ///
 /// Millisecond precision keeps timestamps stable across platforms and protocol
-/// encoders. Values before the Unix epoch are intentionally rejected.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+/// encoders. Values before the Unix epoch are intentionally rejected. On the
+/// wire a timestamp is a JSON integer of Unix milliseconds.
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
+)]
+#[serde(transparent)]
 pub struct Timestamp(u64);
 
 impl Timestamp {

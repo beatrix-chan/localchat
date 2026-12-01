@@ -128,6 +128,8 @@ define_identifier!(RequestId, "req");
 define_identifier!(GameId, "gam");
 define_identifier!(TransferId, "trn");
 define_identifier!(DiscoveryId, "dis");
+define_identifier!(JoinRequestId, "jrq");
+define_identifier!(InvitationId, "inv");
 
 /// Validation errors for strongly typed identifiers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -163,8 +165,8 @@ impl Error for IdentifierError {}
 #[cfg(test)]
 mod tests {
     use super::{
-        ConnectionId, DiscoveryId, GameId, IdentifierError, MessageId, ParticipantId, RequestId,
-        SessionId, TransferId,
+        ConnectionId, DiscoveryId, GameId, IdentifierError, InvitationId, JoinRequestId, MessageId,
+        ParticipantId, RequestId, SessionId, TransferId,
     };
     use crate::DeterministicRandomSource;
     use std::str::FromStr;
@@ -183,7 +185,17 @@ mod tests {
         let game = GameId::generate(&mut source());
         let transfer = TransferId::generate(&mut source());
         let discovery = DiscoveryId::generate(&mut source());
+        let join_request = JoinRequestId::generate(&mut source());
+        let invitation = InvitationId::generate(&mut source());
 
+        assert_eq!(
+            join_request.as_ref().map(JoinRequestId::as_str),
+            Ok("jrq_000102030405060708090a0b0c0d0e0f")
+        );
+        assert_eq!(
+            invitation.as_ref().map(InvitationId::as_str),
+            Ok("inv_000102030405060708090a0b0c0d0e0f")
+        );
         assert_eq!(
             session.as_ref().map(SessionId::as_str),
             Ok("ses_000102030405060708090a0b0c0d0e0f")
