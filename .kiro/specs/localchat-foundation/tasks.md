@@ -29,7 +29,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Keep internal causes and secrets out of client-visible payloads.
     - _Requirements: 1.5, 4.6, 5.4, 5.5, 7.6, 11.5, 14.4_
 
-  - [ ] 2.2 Implement display-name generation, validation, and disambiguation
+  - [x] 2.2 Implement display-name generation, validation, and disambiguation
     - Add curated adjective and animal modules, cryptographically sourced generation, configurable byte-length validation, sanitization, and participant-ID-based duplicate presentation data.
     - Expose pure Core APIs usable by both product clients and server-side revalidation.
     - _Requirements: 3.1, 3.2, 3.3, 3.6, 3.7, 3.10, 15.7_
