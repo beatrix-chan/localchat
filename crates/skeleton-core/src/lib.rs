@@ -3,6 +3,7 @@
 pub mod clock;
 pub mod error;
 pub mod identifier;
+pub mod identity;
 pub mod protocol;
 pub mod random;
 pub mod secret;
@@ -16,6 +17,11 @@ pub use error::{
 pub use identifier::{
     ConnectionId, DiscoveryId, GameId, IdentifierError, MessageId, ParticipantId, RequestId,
     SessionId, TransferId,
+};
+pub use identity::{
+    generate_display_name, initial_display_name, label_participants, sanitize_display_name,
+    validate_display_name, DisplayName, InitialDisplayName, InvalidCharacterClass, NameError,
+    NamePolicy, NamePolicyError, ParticipantLabel,
 };
 pub use protocol::{
     ErrorCode, ErrorField, ErrorPayload, InvalidErrorField, InvalidErrorPayload,

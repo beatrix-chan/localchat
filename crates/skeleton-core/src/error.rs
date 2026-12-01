@@ -6,6 +6,7 @@
 //! [`std::error::Error::source`]. Clients receive only the [`ErrorPayload`]
 //! built by [`DomainError::to_payload`].
 
+use crate::identity::NameError;
 use crate::protocol::error::{ErrorCode, ErrorField, ErrorPayload};
 use crate::{RandomError, RequestId};
 use std::fmt;
@@ -117,6 +118,19 @@ impl DomainError {
 impl From<RandomError> for DomainError {
     fn from(error: RandomError) -> Self {
         Self::Internal(InternalError::RandomSource(error))
+    }
+}
+
+impl From<NameError> for DomainError {
+    /// Maps validation failures to `INVALID_DISPLAY_NAME` and random-source
+    /// failures to an internal error. The detailed reason stays local.
+    fn from(error: NameError) -> Self {
+        match error {
+            NameError::Empty | NameError::TooLong { .. } | NameError::InvalidCharacter { .. } => {
+                Self::Identity(IdentityError::InvalidDisplayName)
+            }
+            NameError::RandomSource(source) => Self::from(source),
+        }
     }
 }
 
