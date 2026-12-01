@@ -23,8 +23,8 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify each application and its relevant shared crates can be selected and compiled without selecting the other application.
     - _Requirements: 2.5, 17.11, 20.1_
 
-- [ ] 2. Implement Core errors, identity, and protocol
-  - [ ] 2.1 Implement typed errors and safe protocol error payloads
+- [~] 2. Implement Core errors, identity, and protocol
+  - [x] 2.1 Implement typed errors and safe protocol error payloads
     - Define the closed domain error hierarchy, stable error codes, safe messages, field metadata, and bounded retry metadata using `thiserror`.
     - Keep internal causes and secrets out of client-visible payloads.
     - _Requirements: 1.5, 4.6, 5.4, 5.5, 7.6, 11.5, 14.4_
