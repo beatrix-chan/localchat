@@ -24,9 +24,9 @@
 //!
 //! 1. The route realm in the context must be the dispatcher's realm
 //!    (`REALM_MISMATCH`).
-//! 2. Game and transfer commands are answered with `FEATURE_UNAVAILABLE`.
-//!    Game rules and file transfer are not implemented yet, so these
-//!    families never create state.
+//! 2. Transfer commands are answered with `FEATURE_UNAVAILABLE`. File
+//!    transfer is not implemented yet, so these commands never change
+//!    state. Every game command is available.
 //! 3. A realm named by `session.create`, `session.join`, or
 //!    `session.reconnect` must be the dispatcher's realm (`REALM_MISMATCH`).
 //! 4. The connection's binding must allow the command
@@ -41,12 +41,21 @@
 //!    `NAME_CHANGE_LIMITED`, `CAPACITY_EXCEEDED`).
 //! 7. Field validation (`INVALID_DISPLAY_NAME`, `EMPTY_MESSAGE`,
 //!    `MESSAGE_TOO_LONG`).
-//! 8. Authorization against canonical state, such as `HOST_REQUIRED`.
+//! 8. Authorization against canonical state, such as `HOST_REQUIRED`,
+//!    `INVITEE_UNAVAILABLE`, or `INACTIVE_GAME` for an invitation the
+//!    sender cannot answer. Game moves and `game.leave` check, in order,
+//!    `NOT_A_PLAYER` (also for an unknown game), `INACTIVE_GAME`,
+//!    `CELL_OUT_OF_RANGE`, `CELL_OCCUPIED`, and `NOT_YOUR_TURN`, so a
+//!    participant who is not a player of the game learns nothing about it.
 //! 9. One atomic session transition.
 //!
 //! `session.join` runs steps 6 and 7 before it looks up the session by PIN,
 //! so a rejection never reveals whether the PIN matched. Its PIN-attempt
 //! budget is spent even when the PIN is wrong.
+//!
+//! `session.create` spends its session-creation budget at step 6, before
+//! field validation, so a failed attempt still counts. An over-limit
+//! `session.create` creates nothing and draws no random bytes.
 
 mod context;
 mod dispatcher;

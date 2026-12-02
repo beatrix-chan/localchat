@@ -68,7 +68,7 @@ pub struct CommandContext {
     /// What the connection is currently bound to.
     pub binding: ConnectionBinding,
     /// The trusted scope that pays for operations performed before
-    /// admission, namely PIN attempts and joins. Normally
+    /// admission, namely PIN attempts, joins, and session creations. Normally
     /// [`RateScope::Address`] for the peer. Never the target session.
     pub peer_scope: RateScope,
     /// The monotonic instant at which the server received the command. Rate

@@ -409,9 +409,11 @@ impl Session {
     /// Ends every grace period whose deadline has passed at `now` and drops
     /// lapsed identities whose redemption window has closed.
     ///
-    /// Each lapsed member is removed with `participant.left`, and its
-    /// credential stays redeemable for a new identity until
-    /// [`ReconnectPolicy::lapsed_identity_lifetime`] after its grace
+    /// Each lapsed member is removed with `participant.left`, its game
+    /// invitations are withdrawn with `game.invite_expired` to each other
+    /// party, its active games are abandoned with `game.finished` to the
+    /// other player, and its credential stays redeemable for a new identity
+    /// until [`ReconnectPolicy::lapsed_identity_lifetime`] after its grace
     /// deadline. At most the session's participant capacity of lapsed
     /// identities is kept; the oldest are dropped first.
     ///
@@ -452,7 +454,7 @@ impl Session {
         due.sort();
         due.into_iter()
             .filter_map(|(grace_deadline, participant_id)| {
-                self.lapse(&participant_id, grace_deadline, policy)
+                self.lapse(&participant_id, grace_deadline, policy, now)
             })
             .map(Departure::Left)
             .collect()
@@ -607,6 +609,11 @@ impl Session {
                 self.participants.remove(&former_id);
                 self.reconnect.revoke(&former_id);
                 steps.extend(departure_steps(&former_id));
+                steps.extend(
+                    self.release_games(&former_id, now)
+                        .into_iter()
+                        .map(CleanupAction::notify),
+                );
             }
             Former::Lapsed(former_id) => {
                 self.reconnect.lapsed.remove(&former_id);
@@ -638,14 +645,15 @@ impl Session {
         })
     }
 
-    /// Removes a member whose grace period ended and keeps its credential
-    /// redeemable for a new identity. Hosts never lapse this way; their
-    /// grace expiry ends the session.
+    /// Removes a member whose grace period ended, as noticed at `now`, and
+    /// keeps its credential redeemable for a new identity. Hosts never lapse
+    /// this way; their grace expiry ends the session.
     fn lapse(
         &mut self,
         participant_id: &ParticipantId,
         grace_deadline: Timestamp,
         policy: &ReconnectPolicy,
+        now: Timestamp,
     ) -> Option<ParticipantDeparture> {
         if *participant_id == self.host_id {
             return None;
@@ -665,9 +673,15 @@ impl Session {
             self.reconnect
                 .bound_lapsed(self.policy.participant_capacity().get());
         }
+        let mut steps = departure_steps(participant_id);
+        steps.extend(
+            self.release_games(participant_id, now)
+                .into_iter()
+                .map(CleanupAction::notify),
+        );
         Some(ParticipantDeparture {
             participant_id: participant.id,
-            steps: departure_steps(participant_id),
+            steps,
         })
     }
 

@@ -5,6 +5,7 @@ use super::store::SessionStore;
 use super::transition::{BindingUpdate, Transition};
 use crate::identity::NamePolicy;
 use crate::protocol::chat::{ChatCommand, ChatSend};
+use crate::protocol::game::{GameCommand, GameInvite, GameLeave, GameMove, InvitationReference};
 use crate::protocol::identity::{IdentityCommand, IdentityCurrent, IdentityEvent, IdentitySet};
 use crate::protocol::session::{
     JoinDecision, SessionCapabilities, SessionCommand, SessionCreate, SessionJoin, SessionReconnect,
@@ -13,7 +14,8 @@ use crate::protocol::{ClientEnvelope, ClientEvent, ErrorField, ServerEvent};
 use crate::rate_limit::{RateLimiters, RateScope};
 use crate::session::{
     prepare_create, prepare_join, ChatPolicy, ChatSender, CleanupAction, Delivery, Departure,
-    JoinRequester, NameChangeRequest, Recipient, ReconnectPolicy, Session, SessionPolicy,
+    GamePolicy, JoinRequester, NameChangeRequest, Recipient, ReconnectPolicy, Session,
+    SessionPolicy,
 };
 use crate::{
     Capability, DomainError, FeatureUnavailable, IdentityError, IsolationError, LimitedOperation,
@@ -35,6 +37,8 @@ pub struct CommandPolicies {
     pub chat: ChatPolicy,
     /// Connection grace periods and reconnection.
     pub reconnect: ReconnectPolicy,
+    /// Game invitation and move deadlines.
+    pub games: GamePolicy,
 }
 
 /// The server authority for one realm.
@@ -116,7 +120,8 @@ impl CommandDispatcher {
     /// returned [`Transition`] lists what to deliver and clean up. On
     /// failure no session changed. Rate budgets change only where a failed
     /// attempt must still count, which is the PIN-attempt and join budget of
-    /// a `session.join` that passed its rate check.
+    /// a `session.join` that passed its rate check and the session-creation
+    /// budget of a `session.create` that reached its rate check.
     pub fn handle<S: SessionStore>(
         &self,
         store: &S,
@@ -141,7 +146,7 @@ impl CommandDispatcher {
                 self.identity_set(store, limiters, &command, &set)
             }
             ClientEvent::Session(SessionCommand::Create(create)) => {
-                self.create(store, random, &command, &create)
+                self.create(store, limiters, random, &command, &create)
             }
             ClientEvent::Session(SessionCommand::Join(join)) => {
                 self.join(store, limiters, random, &command, &join)
@@ -160,9 +165,21 @@ impl CommandDispatcher {
             ClientEvent::Chat(ChatCommand::Send(send)) => {
                 self.send_chat(store, limiters, random, &command, &send)
             }
-            // Game rules are not implemented yet, so no game command can
-            // change state. The game authority replaces this route.
-            ClientEvent::Game(_) => Err(unavailable(Capability::Games)),
+            ClientEvent::Game(GameCommand::Invite(invite)) => {
+                self.invite_to_game(store, random, &command, &invite)
+            }
+            ClientEvent::Game(GameCommand::Accept(reference)) => {
+                self.accept_game_invitation(store, random, &command, &reference)
+            }
+            ClientEvent::Game(GameCommand::Decline(reference)) => {
+                self.decline_game_invitation(store, &command, &reference)
+            }
+            ClientEvent::Game(GameCommand::Move(game_move)) => {
+                self.play_game_move(store, &command, &game_move)
+            }
+            ClientEvent::Game(GameCommand::Leave(leave)) => {
+                self.leave_game(store, &command, &leave)
+            }
             // File transfer has no enabled implementation, so every transfer
             // command is unavailable and no transfer state is ever created.
             ClientEvent::Transfer(_) => Err(unavailable(Capability::FileTransfer)),
@@ -219,15 +236,25 @@ impl CommandDispatcher {
     }
 
     /// `session.create`: creates a session with the sender as host.
+    ///
+    /// Spends one session-creation token from the peer scope before any
+    /// field validation or random draw, so a failed attempt still counts and
+    /// an over-limit request changes nothing.
     fn create<S: SessionStore>(
         &self,
         store: &S,
+        limiters: &mut RateLimiters,
         random: &mut dyn RandomSource,
         command: &Command<'_>,
         create: &SessionCreate,
     ) -> Result<Transition, DomainError> {
         self.ensure_realm(create.realm)?;
         ensure_unbound(command.context)?;
+        limiters.acquire(
+            LimitedOperation::SessionCreate,
+            &command.context.peer_scope,
+            command.context.received_at,
+        )?;
         // File transfer has no enabled implementation, so sessions never
         // advertise it.
         let request = prepare_create(
@@ -496,6 +523,92 @@ impl CommandDispatcher {
         })?;
         let mut transition = command.transition(session_id);
         transition.deliveries = accepted.deliveries;
+        Ok(transition)
+    }
+
+    /// `game.invite`: the sender invites another participant of its own
+    /// session.
+    fn invite_to_game<S: SessionStore>(
+        &self,
+        store: &S,
+        random: &mut dyn RandomSource,
+        command: &Command<'_>,
+        invite: &GameInvite,
+    ) -> Result<Transition, DomainError> {
+        let (session_id, sent) = self.as_participant(store, command, |session, actor| {
+            session.invite_to_game(actor, invite, &self.policies.games, random, command.now())
+        })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = sent.deliveries;
+        Ok(transition)
+    }
+
+    /// `game.accept`: the invited sender accepts and the game starts.
+    fn accept_game_invitation<S: SessionStore>(
+        &self,
+        store: &S,
+        random: &mut dyn RandomSource,
+        command: &Command<'_>,
+        reference: &InvitationReference,
+    ) -> Result<Transition, DomainError> {
+        let (session_id, accepted) = self.as_participant(store, command, |session, actor| {
+            session.accept_game_invitation(
+                actor,
+                &reference.invitation_id,
+                &self.policies.games,
+                random,
+                command.now(),
+            )
+        })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = accepted.deliveries;
+        Ok(transition)
+    }
+
+    /// `game.decline`: the invited sender declines and the inviter is told.
+    fn decline_game_invitation<S: SessionStore>(
+        &self,
+        store: &S,
+        command: &Command<'_>,
+        reference: &InvitationReference,
+    ) -> Result<Transition, DomainError> {
+        let (session_id, declined) = self.as_participant(store, command, |session, actor| {
+            session.decline_game_invitation(actor, &reference.invitation_id, command.now())
+        })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = declined.deliveries;
+        Ok(transition)
+    }
+
+    /// `game.move`: the sender moves in one of its games. The mover and its
+    /// turn come from canonical state, never from the payload.
+    fn play_game_move<S: SessionStore>(
+        &self,
+        store: &S,
+        command: &Command<'_>,
+        game_move: &GameMove,
+    ) -> Result<Transition, DomainError> {
+        let (session_id, accepted) = self.as_participant(store, command, |session, actor| {
+            session.play_game_move(actor, game_move, &self.policies.games, command.now())
+        })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = accepted.deliveries;
+        Ok(transition)
+    }
+
+    /// `game.leave`: the sender declines to continue and the game is
+    /// abandoned.
+    fn leave_game<S: SessionStore>(
+        &self,
+        store: &S,
+        command: &Command<'_>,
+        leave: &GameLeave,
+    ) -> Result<Transition, DomainError> {
+        let (session_id, left) = self.as_participant(store, command, |session, actor| {
+            session.leave_game(actor, leave, command.now())
+        })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = left.deliveries;
         Ok(transition)
     }
 

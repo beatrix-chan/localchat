@@ -19,6 +19,8 @@ pub type ErrorCause = Box<dyn std::error::Error + Send + Sync + 'static>;
 const DISPLAY_NAME_FIELD: ErrorField = ErrorField::from_static("display_name");
 const CHAT_CONTENT_FIELD: ErrorField = ErrorField::from_static("content");
 const GAME_CELL_FIELD: ErrorField = ErrorField::from_static("cell");
+const GAME_INVITEE_FIELD: ErrorField = ErrorField::from_static("invitee_id");
+const GAME_INVITATION_FIELD: ErrorField = ErrorField::from_static("invitation_id");
 
 /// Every typed failure a LocalChat server or client can report.
 #[derive(Debug, Error)]
@@ -300,17 +302,20 @@ pub enum LimitedOperation {
     Upload,
     /// A display-name change.
     NameChange,
+    /// A session creation.
+    SessionCreate,
 }
 
 impl LimitedOperation {
     /// Every operation class in declaration order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::PinAttempt,
         Self::Join,
         Self::Message,
         Self::WebSocketConnection,
         Self::Upload,
         Self::NameChange,
+        Self::SessionCreate,
     ];
 
     /// Returns a stable diagnostic label.
@@ -323,6 +328,7 @@ impl LimitedOperation {
             Self::WebSocketConnection => "websocket_connection",
             Self::Upload => "upload",
             Self::NameChange => "name_change",
+            Self::SessionCreate => "session_create",
         }
     }
 }
@@ -416,24 +422,41 @@ impl ChatError {
     }
 }
 
-/// Game move and lifecycle failures, listed in validation precedence order.
+/// Game move, invitation, and lifecycle failures.
+///
+/// The move failures, from [`GameError::NotAPlayer`] through
+/// [`GameError::NotYourTurn`], are listed in validation precedence order.
+/// Player membership comes first, so a participant who is not a player gets
+/// the same error whatever the game's state, cell, or identifier.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum GameError {
-    /// The game has concluded or does not exist.
+    /// The participant is not one of the game's players. Also reported when
+    /// no game has the named identifier, so the answer does not reveal
+    /// whether it exists.
+    #[error("participant is not a player in this game")]
+    NotAPlayer,
+    /// The game has concluded or is past its deadline.
     #[error("game is not active")]
     InactiveGame,
-    /// The selected cell is already occupied.
-    #[error("cell is occupied")]
-    CellOccupied,
     /// The selected cell is outside 0 through 8.
     #[error("cell is outside 0 through 8")]
     CellOutOfRange,
-    /// The participant is not one of the game's players.
-    #[error("participant is not a player in this game")]
-    NotAPlayer,
+    /// The selected cell is already occupied.
+    #[error("cell is occupied")]
+    CellOccupied,
     /// The participant does not own the current turn.
     #[error("participant does not own the current turn")]
     NotYourTurn,
+    /// The invited participant is the inviter, is not a connected
+    /// participant of the session, or already shares a pending invitation or
+    /// an active game with the inviter.
+    #[error("participant cannot be invited")]
+    InviteeUnavailable,
+    /// The invitation does not exist, has expired or been answered, or is
+    /// addressed to another participant. Reported as `INACTIVE_GAME`, so the
+    /// answer does not reveal which.
+    #[error("invitation is unavailable")]
+    InvitationUnavailable,
 }
 
 impl GameError {
@@ -441,17 +464,20 @@ impl GameError {
     #[must_use]
     pub const fn code(&self) -> ErrorCode {
         match self {
-            Self::InactiveGame => ErrorCode::InactiveGame,
+            Self::InactiveGame | Self::InvitationUnavailable => ErrorCode::InactiveGame,
             Self::CellOccupied => ErrorCode::CellOccupied,
             Self::CellOutOfRange => ErrorCode::CellOutOfRange,
             Self::NotAPlayer => ErrorCode::NotAPlayer,
             Self::NotYourTurn => ErrorCode::NotYourTurn,
+            Self::InviteeUnavailable => ErrorCode::InviteeUnavailable,
         }
     }
 
     fn field(&self) -> Option<ErrorField> {
         match self {
             Self::CellOccupied | Self::CellOutOfRange => Some(GAME_CELL_FIELD),
+            Self::InviteeUnavailable => Some(GAME_INVITEE_FIELD),
+            Self::InvitationUnavailable => Some(GAME_INVITATION_FIELD),
             Self::InactiveGame | Self::NotAPlayer | Self::NotYourTurn => None,
         }
     }
@@ -683,6 +709,7 @@ mod tests {
             GameError::CellOutOfRange.into(),
             GameError::NotAPlayer.into(),
             GameError::NotYourTurn.into(),
+            GameError::InviteeUnavailable.into(),
             FeatureUnavailable {
                 capability: Capability::FileTransfer,
             }
@@ -793,6 +820,18 @@ mod tests {
                 ErrorCode::CellOutOfRange,
                 Some("cell"),
             ),
+            // Requirements 11.1 through 11.3: invitations scoped to another
+            // participant and answered only while active.
+            (
+                GameError::InviteeUnavailable.into(),
+                ErrorCode::InviteeUnavailable,
+                Some("invitee_id"),
+            ),
+            (
+                GameError::InvitationUnavailable.into(),
+                ErrorCode::InactiveGame,
+                Some("invitation_id"),
+            ),
             // Requirement 14.4: rate and capacity limits.
             (
                 LimitError::CapacityExceeded { retry_after: None }.into(),
@@ -899,6 +938,8 @@ mod tests {
         let limited_pin = rate_limited(LimitedOperation::PinAttempt, retry).to_payload(None);
         let limited_join = rate_limited(LimitedOperation::Join, retry).to_payload(None);
         let limited_chat = rate_limited(LimitedOperation::Message, retry).to_payload(None);
+        let limited_create = rate_limited(LimitedOperation::SessionCreate, retry).to_payload(None);
+        assert_eq!(limited_pin, limited_create);
         assert_eq!(limited_pin, limited_join);
         assert_eq!(limited_pin, limited_chat);
         assert_eq!(limited_pin.code(), ErrorCode::RateLimited);

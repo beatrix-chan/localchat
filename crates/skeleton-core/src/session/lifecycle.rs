@@ -10,8 +10,12 @@ use crate::{DomainError, IdentityError, ParticipantId, SessionError, Timestamp};
 pub struct ParticipantDeparture {
     /// The participant who left.
     pub participant_id: ParticipantId,
-    /// Revocation, `participant.left` to the remaining participants and to
-    /// the departing connection, then detachment of that connection.
+    /// Revocation, `participant.left` to the remaining participants,
+    /// `game.invite_expired` for each withdrawn game invitation,
+    /// `game.finished` to the remaining player of each abandoned game, then,
+    /// while the departing participant is still connected,
+    /// `participant.left` to its connection and detachment of that
+    /// connection.
     pub steps: Vec<CleanupAction>,
 }
 
@@ -27,8 +31,10 @@ pub enum Departure {
 impl Session {
     /// Removes `actor` from the session.
     ///
-    /// A member's departure revokes its reconnect credential and broadcasts
-    /// `participant.left`. The host's
+    /// A member's departure revokes its reconnect credential, broadcasts
+    /// `participant.left`, withdraws its game invitations with
+    /// `game.invite_expired` to each other party, and abandons its active
+    /// games with `game.finished` to the other player. The host's
     /// departure ends the session with [`CloseReason::HostLeft`]. Fails with
     /// `SESSION_CLOSED` once closing and with `INVALID_RECONNECT_STATE` when
     /// `actor` is not admitted.
@@ -47,6 +53,7 @@ impl Session {
             .remove(actor)
             .ok_or(IdentityError::InvalidReconnectState)?;
         self.reconnect.revoke(actor);
+        let released = self.release_games(actor, now);
         self.record_activity(now);
 
         let left = participant_left(actor);
@@ -56,6 +63,7 @@ impl Session {
             },
             CleanupAction::notify(Delivery::broadcast(Recipient::Participants, left.clone())),
         ];
+        steps.extend(released.into_iter().map(CleanupAction::notify));
         if let Some(connection_id) = participant.connection.connection_id() {
             steps.push(CleanupAction::notify(Delivery::broadcast(
                 Recipient::Connection(connection_id.clone()),
@@ -98,13 +106,15 @@ impl Session {
 
     /// Marks the session closing, removes every participant and join
     /// request, revokes every reconnect credential, deletes the chat history,
-    /// and returns the ordered cleanup.
+    /// game invitations, and games, and returns the ordered cleanup.
     pub(super) fn end(&mut self, reason: CloseReason) -> ClosePlan {
         self.lifecycle = SessionLifecycle::Closing(reason);
         let participants = std::mem::take(&mut self.participants);
         let pending_joins = std::mem::take(&mut self.pending_joins);
         self.reconnect.clear();
         self.chat.clear();
+        self.invitations.clear();
+        self.games.clear();
         let notice = reason.notice();
 
         let mut steps: Vec<CleanupAction> = participants

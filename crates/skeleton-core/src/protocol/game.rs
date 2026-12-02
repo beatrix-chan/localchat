@@ -214,6 +214,14 @@ impl GameMove {
             Self::TicTacToe(_) => GameKind::TicTacToe,
         }
     }
+
+    /// Returns the game being played.
+    #[must_use]
+    pub const fn game_id(&self) -> &GameId {
+        match self {
+            Self::TicTacToe(game_move) => &game_move.game_id,
+        }
+    }
 }
 
 /// `game.leave`: the sender declines continued participation.

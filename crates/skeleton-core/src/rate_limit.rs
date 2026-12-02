@@ -110,6 +110,8 @@ pub struct RatePolicies {
     pub uploads: RatePolicy,
     /// The policy for display-name changes.
     pub name_changes: RatePolicy,
+    /// The policy for session creations.
+    pub session_creates: RatePolicy,
 }
 
 /// The trusted key whose budget an operation spends.
@@ -120,7 +122,7 @@ pub struct RatePolicies {
 ///
 /// Recommended scopes:
 ///
-/// - PIN attempts and joins: [`Address`](Self::Address) or
+/// - PIN attempts, joins, and session creations: [`Address`](Self::Address) or
 ///   [`Connection`](Self::Connection), because the requester is not yet a
 ///   member. Never key these by the target session: the decision and retry
 ///   delay would then reveal whether that session exists.
@@ -377,6 +379,7 @@ pub struct RateLimiters {
     websocket_connections: RateLimiter,
     uploads: RateLimiter,
     name_changes: RateLimiter,
+    session_creates: RateLimiter,
 }
 
 impl RateLimiters {
@@ -411,6 +414,11 @@ impl RateLimiters {
                 policies.name_changes,
                 max_tracked_scopes,
             ),
+            session_creates: RateLimiter::new(
+                LimitedOperation::SessionCreate,
+                policies.session_creates,
+                max_tracked_scopes,
+            ),
         }
     }
 
@@ -424,6 +432,7 @@ impl RateLimiters {
             LimitedOperation::WebSocketConnection => &self.websocket_connections,
             LimitedOperation::Upload => &self.uploads,
             LimitedOperation::NameChange => &self.name_changes,
+            LimitedOperation::SessionCreate => &self.session_creates,
         }
     }
 
@@ -467,6 +476,7 @@ impl RateLimiters {
             LimitedOperation::WebSocketConnection => &mut self.websocket_connections,
             LimitedOperation::Upload => &mut self.uploads,
             LimitedOperation::NameChange => &mut self.name_changes,
+            LimitedOperation::SessionCreate => &mut self.session_creates,
         }
     }
 }
@@ -668,6 +678,7 @@ mod tests {
             websocket_connections: policy_with(4)?,
             uploads: policy_with(5)?,
             name_changes: policy_with(6)?,
+            session_creates: policy_with(7)?,
         };
         let mut limiters = RateLimiters::new(policies, bound(8)?);
         for (operation, expected) in LimitedOperation::ALL.into_iter().zip(1..) {

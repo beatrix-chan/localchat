@@ -365,7 +365,7 @@ pub trait TurnBasedGame {
 }
 ```
 
-`TicTacToe` uses a fixed nine-cell board and two player IDs with distinct marks. Move validation order is fixed: concluded status, cell occupancy when addressable, cell range, player membership, then turn ownership. To satisfy Requirement 11.6 without indexing an out-of-range cell, occupancy evaluation returns “not occupied/applicable” for non-addressable cells before the range error is produced. Accepted moves evaluate a win before a draw and only advance the turn while status remains active.
+`TicTacToe` uses a fixed nine-cell board and two player IDs with distinct marks. Move validation order is fixed: player membership, concluded status (including a passed deadline), cell range, cell occupancy, then turn ownership. Player membership is checked first so a sender who is not one of the game's two players always receives the same `NOT_A_PLAYER` error and learns nothing about the game's status or board; an unknown game ID gets the same error, and `game.leave` uses the same membership-first order. Because range is checked before occupancy, an out-of-range cell is never indexed. Accepted moves evaluate a win before a draw and only advance the turn while status remains active.
 
 #### Transfer state machine
 
@@ -384,7 +384,7 @@ Rejection terminates from `Requested`. Participant departure or session closure 
 
 #### Rate limits
 
-Core defines operation classes, limit policies, decisions, and deterministic state. `skeleton-server` chooses scope keys from trusted connection/IP/session/participant context. PIN attempts are limited without requiring membership. Joined-participant operations prefer participant and session scopes. Limits use injected monotonic time and bounded maps with expiry.
+Core defines operation classes, limit policies, decisions, and deterministic state. `skeleton-server` chooses scope keys from trusted connection/IP/session/participant context. Session creations and PIN attempts are limited per requester scope without requiring membership, and hosted mode configures a strict session-creation limit. Joined-participant operations prefer participant and session scopes. Limits use injected monotonic time and bounded maps with expiry.
 
 ### `skeleton-server`
 
@@ -584,6 +584,7 @@ pub struct SecurityLimits {
     pub message_bytes: NonZeroUsize,
     pub chat_history_entries: NonZeroUsize,
     pub websocket_message_bytes: NonZeroUsize,
+    pub session_creates: RatePolicy,
     pub pin_attempts: RatePolicy,
     pub joins: RatePolicy,
     pub messages: RatePolicy,
@@ -940,7 +941,7 @@ For all reachable active tic-tac-toe states and legal moves, exactly one previou
 
 ### Property 22: Tic-tac-toe move errors follow fixed precedence
 
-For all move requests with one or more faults, validation returns the first applicable error in this order: concluded game, occupied addressable cell, out-of-range cell, non-player actor, wrong-turn actor; every rejected move leaves the game state unchanged.
+For all move requests with one or more faults, validation returns the first applicable error in this order: non-player actor, concluded game, out-of-range cell, occupied cell, wrong-turn actor; a sender who is not one of the game's two players receives an identical error for every game status and cell; every rejected move leaves the game state unchanged.
 
 **Validates: Requirements 11.5, 11.6, 11.7, 11.8, 11.9, 11.10**
 
@@ -1006,7 +1007,7 @@ For all environment maps, parsing either produces a validated configuration with
 
 ### Property 33: Rate limits are independent and state-preserving on rejection
 
-For all interleaved operation streams across PIN attempts, joins, messages, WebSocket connections, uploads, and name changes, each operation class is limited by its own configured scope and budget, and an over-limit rejection returns a typed limit error without applying the requested domain transition.
+For all interleaved operation streams across session creations, PIN attempts, joins, messages, WebSocket connections, uploads, and name changes, each operation class is limited by its own configured scope and budget, and an over-limit rejection returns a typed limit error without applying the requested domain transition.
 
 **Validates: Requirements 14.3, 14.4**
 
