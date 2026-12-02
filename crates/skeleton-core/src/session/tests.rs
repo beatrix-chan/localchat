@@ -149,6 +149,7 @@ fn rate_limiters(pin_attempts: u32, joins: u32) -> Result<RateLimiters, Box<dyn 
         websocket_connections: generous,
         uploads: generous,
         name_changes: generous,
+        session_creates: generous,
     };
     let scopes = NonZeroUsize::new(64).ok_or("scope bound must be positive")?;
     Ok(RateLimiters::new(policies, scopes))

@@ -17,6 +17,7 @@ use crate::protocol::identity::RequestedDisplayName;
 use crate::protocol::session::{SessionCapabilities, SessionCreate, SessionJoin};
 use crate::protocol::{ErrorCode, ServerEvent};
 use crate::rate_limit::{RateLimiters, RatePolicies, RatePolicy, RateScope};
+use crate::GameError;
 use crate::{
     ConnectionId, DomainError, GameId, IdentifierError, InvitationId, ParticipantId, Pin,
     RandomError, RandomSource, Realm, RequestId, SessionId, Timestamp,
@@ -116,6 +117,7 @@ fn rate_limiters() -> Result<RateLimiters, Box<dyn Error>> {
         websocket_connections: generous,
         uploads: generous,
         name_changes: generous,
+        session_creates: generous,
     };
     let scopes = NonZeroUsize::new(64).ok_or("scope bound must be positive")?;
     Ok(RateLimiters::new(policies, scopes))
@@ -144,6 +146,11 @@ fn reference(invitation_id: &InvitationId) -> InvitationReference {
     InvitationReference {
         invitation_id: invitation_id.clone(),
     }
+}
+
+/// Whether `error` is the typed non-player rejection.
+fn is_not_a_player(error: &DomainError) -> bool {
+    matches!(error, DomainError::Game(GameError::NotAPlayer))
 }
 
 fn unknown_game() -> Result<GameId, IdentifierError> {
@@ -782,12 +789,21 @@ fn rejected_moves_follow_the_rule_precedence_and_change_nothing() -> TestResult 
     let cases = [
         // A participant outside the session has no identity here.
         (&outsider, &game_id, 0, ErrorCode::InvalidReconnectState),
-        (&guest, &unknown, 0, ErrorCode::InactiveGame),
-        (&spare, &game_id, 4, ErrorCode::CellOccupied),
-        (&guest, &game_id, 4, ErrorCode::CellOccupied),
-        (&spare, &game_id, 9, ErrorCode::CellOutOfRange),
-        (&guest, &game_id, -1, ErrorCode::CellOutOfRange),
+        // A non-player gets the same error for an unknown game, an
+        // occupied cell, an out-of-range cell, and an empty cell.
+        (&guest, &unknown, 0, ErrorCode::NotAPlayer),
+        (&spare, &unknown, 0, ErrorCode::NotAPlayer),
+        (&spare, &game_id, 4, ErrorCode::NotAPlayer),
+        (&spare, &game_id, 9, ErrorCode::NotAPlayer),
+        (&spare, &game_id, i64::MIN, ErrorCode::NotAPlayer),
         (&spare, &game_id, 0, ErrorCode::NotAPlayer),
+        // Players: range, then occupancy, then turn.
+        (&guest, &game_id, -1, ErrorCode::CellOutOfRange),
+        (&guest, &game_id, 9, ErrorCode::CellOutOfRange),
+        (&host, &game_id, i64::MAX, ErrorCode::CellOutOfRange),
+        (&host, &game_id, i64::MIN, ErrorCode::CellOutOfRange),
+        (&guest, &game_id, 4, ErrorCode::CellOccupied),
+        (&host, &game_id, 4, ErrorCode::CellOccupied),
         (&host, &game_id, 0, ErrorCode::NotYourTurn),
     ];
     for (actor, game, cell, expected) in cases {
@@ -812,6 +828,82 @@ fn rejected_moves_follow_the_rule_precedence_and_change_nothing() -> TestResult 
     fixture.session.close(&host)?;
     fixture.assert_rejected(ErrorCode::SessionClosed, |fixture| {
         fixture.play(&guest, &game_id, 0, NOW)
+    });
+    Ok(())
+}
+
+#[test]
+fn a_non_player_gets_one_identical_error_whatever_the_game_state() -> TestResult {
+    let mut fixture = Fixture::new()?;
+    let host = fixture.host();
+    let guest = fixture.admit(GUEST)?;
+    let spare = fixture.admit(SPARE)?;
+    let unknown = unknown_game()?;
+    let game_id = fixture.start_game(&host, &guest, NOW)?;
+    // X on 4, with the invitee to move.
+    fixture.play(&host, &game_id, 4, NOW)?;
+    let deadline = at(GAME_TIMEOUT);
+
+    let expected_payload = DomainError::from(GameError::NotAPlayer).to_payload(None);
+
+    // Every move rejection for the non-player, and the session never
+    // changes: an empty cell, an occupied cell, an out-of-range cell, an
+    // unknown game, and a game past its deadline before the sweep.
+    let moves = [
+        (&game_id, 0, NOW),
+        (&game_id, 4, NOW),
+        (&game_id, 9, NOW),
+        (&game_id, i64::MIN, NOW),
+        (&unknown, 0, NOW),
+        (&game_id, 0, deadline),
+    ];
+    for (game, cell, now) in moves {
+        let before = fixture.session.clone();
+        let error = fixture
+            .play(&spare, game, cell, now)
+            .err()
+            .ok_or("a non-player move must be rejected")?;
+        assert!(is_not_a_player(&error), "cell {cell}");
+        assert_eq!(error.to_payload(None), expected_payload, "cell {cell}");
+        assert_eq!(fixture.session, before);
+    }
+
+    // Leaving: an active game, an unknown game, and a game past its deadline.
+    for (game, now) in [(&game_id, NOW), (&unknown, NOW), (&game_id, deadline)] {
+        let before = fixture.session.clone();
+        let error = fixture
+            .leave_game(&spare, game, now)
+            .err()
+            .ok_or("a non-player leave must be rejected")?;
+        assert!(is_not_a_player(&error));
+        assert_eq!(error.to_payload(None), expected_payload);
+        assert_eq!(fixture.session, before);
+    }
+
+    // A concluded game answers a non-player the same way.
+    fixture.leave_game(&guest, &game_id, NOW)?;
+    for cell in [0, 4, 9] {
+        let before = fixture.session.clone();
+        let error = fixture
+            .play(&spare, &game_id, cell, NOW)
+            .err()
+            .ok_or("a non-player move must be rejected")?;
+        assert!(is_not_a_player(&error), "cell {cell}");
+        assert_eq!(error.to_payload(None), expected_payload, "cell {cell}");
+        assert_eq!(fixture.session, before);
+    }
+    let before = fixture.session.clone();
+    let error = fixture
+        .leave_game(&spare, &game_id, NOW)
+        .err()
+        .ok_or("a non-player leave must be rejected")?;
+    assert!(is_not_a_player(&error));
+    assert_eq!(error.to_payload(None), expected_payload);
+    assert_eq!(fixture.session, before);
+
+    // A player is still told that the concluded game is over.
+    fixture.assert_rejected(ErrorCode::InactiveGame, |fixture| {
+        fixture.play(&host, &game_id, 0, NOW)
     });
     Ok(())
 }
@@ -873,7 +965,7 @@ fn declining_to_continue_abandons_the_game_for_both_players() -> TestResult {
     let unknown = unknown_game()?;
     let game_id = fixture.start_game(&host, &guest, NOW)?;
 
-    fixture.assert_rejected(ErrorCode::InactiveGame, |fixture| {
+    fixture.assert_rejected(ErrorCode::NotAPlayer, |fixture| {
         fixture.leave_game(&guest, &unknown, NOW)
     });
     fixture.assert_rejected(ErrorCode::NotAPlayer, |fixture| {

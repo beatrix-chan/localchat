@@ -239,7 +239,9 @@ impl GameInstance {
 
     /// Validates `game_move` by `actor` and returns the next state.
     ///
-    /// A game that is not active at `timing.moved_at` fails with
+    /// An actor who is not one of the players fails with
+    /// [`GameError::NotAPlayer`] first, whatever the game's state. A game
+    /// that is not active at `timing.moved_at` then fails with
     /// [`GameError::InactiveGame`] before any rule of the game is checked.
     /// A rejected move leaves the game unchanged.
     pub fn apply_move(
@@ -248,6 +250,9 @@ impl GameInstance {
         game_move: &GameMove,
         timing: MoveTiming,
     ) -> Result<Self, GameError> {
+        if !self.is_player(actor) {
+            return Err(GameError::NotAPlayer);
+        }
         if !self.is_active_at(timing.moved_at) {
             return Err(GameError::InactiveGame);
         }

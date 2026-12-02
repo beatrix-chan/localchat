@@ -236,11 +236,11 @@ This document defines the complete LocalChat project foundation and its two prod
 2. WHEN the invited Participant accepts an active invitation, THE Server_Authority SHALL create a unique Game identifier and assign the two players distinct marks.
 3. WHEN the invited Participant declines an active invitation, THE Server_Authority SHALL notify the inviting Participant.
 4. WHEN the current player selects an unoccupied cell numbered `0` through `8`, THE Server_Authority SHALL place the current player mark and advance the canonical turn.
-5. IF a Game move targets a Concluded_Game, THEN THE Server_Authority SHALL return `INACTIVE_GAME` or an equivalent typed Game error.
-6. WHEN the Server_Authority validates a Game move, THE Server_Authority SHALL evaluate Concluded_Game status before cell occupancy, cell range, player membership, and turn ownership.
+5. IF a Game move from one of the Game's players targets a Concluded_Game, THEN THE Server_Authority SHALL return `INACTIVE_GAME` or an equivalent typed Game error.
+6. WHEN the Server_Authority validates a Game move, THE Server_Authority SHALL evaluate player membership first, then Concluded_Game status, then cell range, then cell occupancy, then turn ownership.
 7. IF a Game move targets an occupied cell in an active Game, THEN THE Server_Authority SHALL reject the move with a typed Game error.
 8. IF a Game move targets a cell outside the range `0` through `8` in an active Game, THEN THE Server_Authority SHALL reject the move with a typed Game error.
-9. IF a Game move originates from a non-player Participant in an active Game, THEN THE Server_Authority SHALL reject the move with a typed Game error.
+9. IF a Game move originates from a Participant who is not one of the Game's two players, THEN THE Server_Authority SHALL reject the move with the same typed Game error regardless of the Game's status or the targeted cell.
 10. IF a Game move originates from a Participant who does not own the current turn in an active Game, THEN THE Server_Authority SHALL reject the move with a typed Game error.
 11. WHEN the Server_Authority accepts a Game move, THE Server_Authority SHALL broadcast the complete canonical Game_State to both players.
 12. WHEN one mark occupies a winning row, column, or diagonal, THE Server_Authority SHALL mark the Game as won and identify the winning Participant_ID.
@@ -292,9 +292,9 @@ This document defines the complete LocalChat project foundation and its two prod
 
 #### Acceptance Criteria
 
-1. THE Configuration SHALL define limits for Participants, message bytes, Chat_History, PIN attempts, joins, messages, WebSocket connections, name changes, uploads, concurrent transfers, upload duration, and Session lifetime.
+1. THE Configuration SHALL define limits for Participants, message bytes, Chat_History, session creations, PIN attempts, joins, messages, WebSocket connections, name changes, uploads, concurrent transfers, upload duration, and Session lifetime.
 2. WHEN Configuration is loaded, THE Shared_Server SHALL reject missing or invalid security-limit values with a configuration error before accepting connections.
-3. THE Rate_Limiter SHALL enforce configured limits independently for PIN attempts, joins, messages, WebSocket connections, uploads, and Display_Name changes.
+3. THE Rate_Limiter SHALL enforce configured limits independently for session creations, PIN attempts, joins, messages, WebSocket connections, uploads, and Display_Name changes.
 4. IF an operation exceeds a configured rate or capacity, THEN THE Server_Authority SHALL reject the operation with a typed limit error.
 5. WHEN the Server_Authority receives client-supplied role, Game turn, message ownership, file metadata, or Participant identity data, THE Server_Authority SHALL validate the data against canonical Session_State.
 6. THE Shared_Server SHALL expose administrative behavior only through authorization enforced by the Server_Authority.

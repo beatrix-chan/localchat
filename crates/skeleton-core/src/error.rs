@@ -302,17 +302,20 @@ pub enum LimitedOperation {
     Upload,
     /// A display-name change.
     NameChange,
+    /// A session creation.
+    SessionCreate,
 }
 
 impl LimitedOperation {
     /// Every operation class in declaration order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::PinAttempt,
         Self::Join,
         Self::Message,
         Self::WebSocketConnection,
         Self::Upload,
         Self::NameChange,
+        Self::SessionCreate,
     ];
 
     /// Returns a stable diagnostic label.
@@ -325,6 +328,7 @@ impl LimitedOperation {
             Self::WebSocketConnection => "websocket_connection",
             Self::Upload => "upload",
             Self::NameChange => "name_change",
+            Self::SessionCreate => "session_create",
         }
     }
 }
@@ -420,22 +424,26 @@ impl ChatError {
 
 /// Game move, invitation, and lifecycle failures.
 ///
-/// The move failures, from [`GameError::InactiveGame`] through
+/// The move failures, from [`GameError::NotAPlayer`] through
 /// [`GameError::NotYourTurn`], are listed in validation precedence order.
+/// Player membership comes first, so a participant who is not a player gets
+/// the same error whatever the game's state, cell, or identifier.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum GameError {
-    /// The game does not exist, has concluded, or is past its deadline.
+    /// The participant is not one of the game's players. Also reported when
+    /// no game has the named identifier, so the answer does not reveal
+    /// whether it exists.
+    #[error("participant is not a player in this game")]
+    NotAPlayer,
+    /// The game has concluded or is past its deadline.
     #[error("game is not active")]
     InactiveGame,
-    /// The selected cell is already occupied.
-    #[error("cell is occupied")]
-    CellOccupied,
     /// The selected cell is outside 0 through 8.
     #[error("cell is outside 0 through 8")]
     CellOutOfRange,
-    /// The participant is not one of the game's players.
-    #[error("participant is not a player in this game")]
-    NotAPlayer,
+    /// The selected cell is already occupied.
+    #[error("cell is occupied")]
+    CellOccupied,
     /// The participant does not own the current turn.
     #[error("participant does not own the current turn")]
     NotYourTurn,
@@ -930,6 +938,8 @@ mod tests {
         let limited_pin = rate_limited(LimitedOperation::PinAttempt, retry).to_payload(None);
         let limited_join = rate_limited(LimitedOperation::Join, retry).to_payload(None);
         let limited_chat = rate_limited(LimitedOperation::Message, retry).to_payload(None);
+        let limited_create = rate_limited(LimitedOperation::SessionCreate, retry).to_payload(None);
+        assert_eq!(limited_pin, limited_create);
         assert_eq!(limited_pin, limited_join);
         assert_eq!(limited_pin, limited_chat);
         assert_eq!(limited_pin.code(), ErrorCode::RateLimited);

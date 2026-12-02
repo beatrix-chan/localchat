@@ -120,7 +120,8 @@ impl CommandDispatcher {
     /// returned [`Transition`] lists what to deliver and clean up. On
     /// failure no session changed. Rate budgets change only where a failed
     /// attempt must still count, which is the PIN-attempt and join budget of
-    /// a `session.join` that passed its rate check.
+    /// a `session.join` that passed its rate check and the session-creation
+    /// budget of a `session.create` that reached its rate check.
     pub fn handle<S: SessionStore>(
         &self,
         store: &S,
@@ -145,7 +146,7 @@ impl CommandDispatcher {
                 self.identity_set(store, limiters, &command, &set)
             }
             ClientEvent::Session(SessionCommand::Create(create)) => {
-                self.create(store, random, &command, &create)
+                self.create(store, limiters, random, &command, &create)
             }
             ClientEvent::Session(SessionCommand::Join(join)) => {
                 self.join(store, limiters, random, &command, &join)
@@ -235,15 +236,25 @@ impl CommandDispatcher {
     }
 
     /// `session.create`: creates a session with the sender as host.
+    ///
+    /// Spends one session-creation token from the peer scope before any
+    /// field validation or random draw, so a failed attempt still counts and
+    /// an over-limit request changes nothing.
     fn create<S: SessionStore>(
         &self,
         store: &S,
+        limiters: &mut RateLimiters,
         random: &mut dyn RandomSource,
         command: &Command<'_>,
         create: &SessionCreate,
     ) -> Result<Transition, DomainError> {
         self.ensure_realm(create.realm)?;
         ensure_unbound(command.context)?;
+        limiters.acquire(
+            LimitedOperation::SessionCreate,
+            &command.context.peer_scope,
+            command.context.received_at,
+        )?;
         // File transfer has no enabled implementation, so sessions never
         // advertise it.
         let request = prepare_create(

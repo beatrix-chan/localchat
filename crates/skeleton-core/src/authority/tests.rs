@@ -106,6 +106,7 @@ struct Budgets {
     pin_attempts: u32,
     messages: u32,
     name_changes: u32,
+    session_creates: u32,
 }
 
 impl Budgets {
@@ -113,6 +114,7 @@ impl Budgets {
         pin_attempts: GENEROUS,
         messages: GENEROUS,
         name_changes: GENEROUS,
+        session_creates: GENEROUS,
     };
 }
 
@@ -125,6 +127,7 @@ fn rate_limiters(budgets: Budgets) -> Result<RateLimiters, Box<dyn Error>> {
         websocket_connections: per_minute(GENEROUS)?,
         uploads: per_minute(GENEROUS)?,
         name_changes: per_minute(budgets.name_changes)?,
+        session_creates: per_minute(budgets.session_creates)?,
     };
     let scopes = NonZeroUsize::new(64).ok_or("scope bound must be positive")?;
     Ok(RateLimiters::new(policies, scopes))
@@ -1334,5 +1337,121 @@ fn expired_sessions_reject_commands_before_the_sweep_runs() -> TestResult {
         let envelope = harness.envelope(Some(&hosted.session_id), event)?;
         harness.assert_rejected(&context, envelope, ErrorCode::SessionClosed)?;
     }
+    Ok(())
+}
+
+/// A `session.create` for the harness realm.
+fn create_with(name: &str) -> ClientEvent {
+    SessionCommand::Create(SessionCreate {
+        realm: Realm::LocalNetwork,
+        display_name: RequestedDisplayName::new(name),
+    })
+    .into()
+}
+
+/// The context of an unbound connection whose trusted peer is `peer`.
+fn context_from_peer(harness: &Harness, connection_id: &ConnectionId, peer: u8) -> CommandContext {
+    let mut context = harness.context(connection_id);
+    context.peer_scope = RateScope::Address(std::net::IpAddr::from([192, 168, 1, peer]));
+    context
+}
+
+#[test]
+fn session_creation_is_limited_per_peer_scope() -> TestResult {
+    use crate::{LimitError, LimitedOperation};
+
+    const CREATES: u8 = 3;
+    let budgets = Budgets {
+        session_creates: u32::from(CREATES),
+        ..Budgets::GENEROUS
+    };
+    let mut harness = Harness::new(Realm::LocalNetwork, budgets)?;
+    let (pin_before, join_before) = (
+        harness
+            .limiters
+            .limiter(LimitedOperation::PinAttempt)
+            .clone(),
+        harness.limiters.limiter(LimitedOperation::Join).clone(),
+    );
+
+    // Under the limit, each create from the same peer on its own unbound
+    // connection succeeds and leaves a session in the store.
+    for n in 0..CREATES {
+        let connection_id = connection(10 + n)?;
+        let context = context_from_peer(&harness, &connection_id, 1);
+        let envelope = harness.envelope(None, create_with(HOST_NAME))?;
+        let transition = harness.dispatch_with(&context, envelope)?;
+        assert!(harness
+            .store
+            .snapshot()
+            .contains_key(&transition.session_id));
+        assert_eq!(harness.store.snapshot().len(), usize::from(n) + 1);
+        assert!(matches!(
+            harness.binding(&connection_id),
+            ConnectionBinding::Participant { .. }
+        ));
+    }
+
+    // Over the limit, the next create is refused and nothing changes: no
+    // session, no binding, no limiter change, and no random bytes drawn.
+    let refused_connection = connection(20)?;
+    let refused = context_from_peer(&harness, &refused_connection, 1);
+    let envelope = harness.envelope(None, create_with(HOST_NAME))?;
+    let before = harness.observe();
+    let outcome = harness.dispatch_with(&refused, envelope);
+    assert!(matches!(
+        outcome,
+        Err(DomainError::Limit(LimitError::RateLimited {
+            operation: LimitedOperation::SessionCreate,
+            ..
+        }))
+    ));
+    assert_eq!(code(outcome), Some(ErrorCode::RateLimited));
+    assert_eq!(harness.observe(), before);
+    assert_eq!(harness.store.snapshot().len(), usize::from(CREATES));
+    assert_eq!(
+        harness.binding(&refused_connection),
+        ConnectionBinding::Unbound
+    );
+
+    // Another peer still creates, and the PIN-attempt and join budgets were
+    // never spent.
+    let other_connection = connection(21)?;
+    let other = context_from_peer(&harness, &other_connection, 2);
+    let envelope = harness.envelope(None, create_with(HOST_NAME))?;
+    harness.dispatch_with(&other, envelope)?;
+    assert_eq!(harness.store.snapshot().len(), usize::from(CREATES) + 1);
+    assert_eq!(
+        harness.limiters.limiter(LimitedOperation::PinAttempt),
+        &pin_before
+    );
+    assert_eq!(
+        harness.limiters.limiter(LimitedOperation::Join),
+        &join_before
+    );
+    Ok(())
+}
+
+#[test]
+fn failed_session_creations_still_spend_the_creation_budget() -> TestResult {
+    let budgets = Budgets {
+        session_creates: 1,
+        ..Budgets::GENEROUS
+    };
+    let mut harness = Harness::new(Realm::LocalNetwork, budgets)?;
+
+    // The field check runs after the rate check, so an invalid name pays.
+    let first = context_from_peer(&harness, &connection(10)?, 1);
+    let invalid = harness.envelope(None, create_with("Bad Name"))?;
+    assert_eq!(
+        code(harness.dispatch_with(&first, invalid)),
+        Some(ErrorCode::InvalidDisplayName)
+    );
+    assert!(harness.store.snapshot().is_empty());
+
+    let second = context_from_peer(&harness, &connection(11)?, 1);
+    let valid = harness.envelope(None, create_with(HOST_NAME))?;
+    harness.assert_rejected(&second, valid, ErrorCode::RateLimited)?;
+    assert!(harness.store.snapshot().is_empty());
     Ok(())
 }

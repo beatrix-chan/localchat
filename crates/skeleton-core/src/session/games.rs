@@ -396,10 +396,13 @@ impl Session {
     /// 1. The session must be active and unexpired at `now`
     ///    (`SESSION_CLOSED`).
     /// 2. The mover must be admitted (`INVALID_RECONNECT_STATE`).
-    /// 3. The game must exist in this session, not have concluded, and not
-    ///    be past its deadline at `now` (`INACTIVE_GAME`).
-    /// 4. The game's own rules. For tic-tac-toe: `CELL_OCCUPIED`,
-    ///    `CELL_OUT_OF_RANGE`, `NOT_A_PLAYER`, then `NOT_YOUR_TURN`.
+    /// 3. The mover must be one of the game's players (`NOT_A_PLAYER`). An
+    ///    unknown game fails the same way, so a non-player learns neither
+    ///    whether a game exists nor anything about its state.
+    /// 4. The game must not have concluded and must not be past its
+    ///    deadline at `now` (`INACTIVE_GAME`).
+    /// 5. The game's own rules. For tic-tac-toe: `CELL_OUT_OF_RANGE`,
+    ///    `CELL_OCCUPIED`, then `NOT_YOUR_TURN`.
     ///
     /// An accepted move that leaves the game active sets the next deadline
     /// [`GamePolicy::game_timeout`] after `now`. The move counts as
@@ -414,7 +417,7 @@ impl Session {
         self.ensure_open_for_games(now)?;
         self.ensure_participant(actor)?;
         let game_id = game_move.game_id();
-        let game = self.games.get(game_id).ok_or(GameError::InactiveGame)?;
+        let game = self.games.get(game_id).ok_or(GameError::NotAPlayer)?;
         let timing = MoveTiming {
             moved_at: now,
             timeout_at: deadline(now, policy.game_timeout()),
@@ -435,11 +438,12 @@ impl Session {
     ///
     /// Fails with `SESSION_CLOSED` once the session is closing or expired,
     /// with `INVALID_RECONNECT_STATE` unless `actor` is admitted, with
-    /// `INACTIVE_GAME` unless the game exists, has not concluded, and is not
-    /// past its deadline at `now`, and with `NOT_A_PLAYER` unless `actor`
-    /// plays it. On success the game is abandoned by `actor` and the answer
-    /// counts as participant activity. Every failure leaves the session
-    /// unchanged.
+    /// `NOT_A_PLAYER` unless the game exists and `actor` plays it, and with
+    /// `INACTIVE_GAME` once the game has concluded or is past its deadline
+    /// at `now`. Membership is checked first and an unknown game fails like
+    /// a foreign one, so a non-player learns nothing about the game. On
+    /// success the game is abandoned by `actor` and the answer counts as
+    /// participant activity. Every failure leaves the session unchanged.
     pub fn leave_game(
         &mut self,
         actor: &ParticipantId,
@@ -451,10 +455,10 @@ impl Session {
         let game = self
             .games
             .get(&command.game_id)
-            .filter(|game| game.is_active_at(now))
-            .ok_or(GameError::InactiveGame)?;
-        if !game.is_player(actor) {
-            return Err(GameError::NotAPlayer.into());
+            .filter(|game| game.is_player(actor))
+            .ok_or(GameError::NotAPlayer)?;
+        if !game.is_active_at(now) {
+            return Err(GameError::InactiveGame.into());
         }
         let abandoned = game.conclude_for_departure(actor, now);
 

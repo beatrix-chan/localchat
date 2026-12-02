@@ -22,12 +22,13 @@ type Board = [Option<Mark>; CELLS];
 ///
 /// [`TurnBasedGame::apply_move`] returns the first failure in this order:
 ///
-/// 1. [`GameError::InactiveGame`] when the game has concluded or the move
+/// 1. [`GameError::NotAPlayer`] when the actor is not one of the players.
+///    This runs first so a non-player learns nothing about the board or
+///    the game's status from the error.
+/// 2. [`GameError::InactiveGame`] when the game has concluded or the move
 ///    names another game.
-/// 2. [`GameError::CellOccupied`] when the cell is on the board and taken.
-///    A cell outside the board is never looked up.
 /// 3. [`GameError::CellOutOfRange`] when the cell is outside 0 through 8.
-/// 4. [`GameError::NotAPlayer`] when the actor is not one of the players.
+/// 4. [`GameError::CellOccupied`] when the cell is taken.
 /// 5. [`GameError::NotYourTurn`] when the other player owns the turn.
 ///
 /// An accepted move places the actor's mark and then checks for a win
@@ -99,15 +100,14 @@ impl TurnBasedGame for TicTacToe {
         game_move: Self::Move,
         timing: MoveTiming,
     ) -> Result<Self::State, Self::Error> {
+        let mark = mark_of(state, actor).ok_or(GameError::NotAPlayer)?;
         if state.status.is_concluded() || game_move.game_id != state.game_id {
             return Err(GameError::InactiveGame);
         }
-        let cell = addressable_cell(game_move.cell);
-        if cell.is_some_and(|index| is_occupied(&state.board, index)) {
+        let index = addressable_cell(game_move.cell).ok_or(GameError::CellOutOfRange)?;
+        if is_occupied(&state.board, index) {
             return Err(GameError::CellOccupied);
         }
-        let index = cell.ok_or(GameError::CellOutOfRange)?;
-        let mark = mark_of(state, actor).ok_or(GameError::NotAPlayer)?;
         if state.turn != *actor {
             return Err(GameError::NotYourTurn);
         }

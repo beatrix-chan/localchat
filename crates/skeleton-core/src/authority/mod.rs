@@ -43,14 +43,19 @@
 //!    `MESSAGE_TOO_LONG`).
 //! 8. Authorization against canonical state, such as `HOST_REQUIRED`,
 //!    `INVITEE_UNAVAILABLE`, or `INACTIVE_GAME` for an invitation the
-//!    sender cannot answer. Game moves check, in order, `INACTIVE_GAME`,
-//!    `CELL_OCCUPIED`, `CELL_OUT_OF_RANGE`, `NOT_A_PLAYER`, and
-//!    `NOT_YOUR_TURN`.
+//!    sender cannot answer. Game moves and `game.leave` check, in order,
+//!    `NOT_A_PLAYER` (also for an unknown game), `INACTIVE_GAME`,
+//!    `CELL_OUT_OF_RANGE`, `CELL_OCCUPIED`, and `NOT_YOUR_TURN`, so a
+//!    participant who is not a player of the game learns nothing about it.
 //! 9. One atomic session transition.
 //!
 //! `session.join` runs steps 6 and 7 before it looks up the session by PIN,
 //! so a rejection never reveals whether the PIN matched. Its PIN-attempt
 //! budget is spent even when the PIN is wrong.
+//!
+//! `session.create` spends its session-creation budget at step 6, before
+//! field validation, so a failed attempt still counts. An over-limit
+//! `session.create` creates nothing and draws no random bytes.
 
 mod context;
 mod dispatcher;

@@ -205,7 +205,7 @@ Always:
 
 - Generate PINs using a cryptographically secure random source
 - Generate display names using a cryptographically secure random source
-- Rate-limit PIN attempts, joins, messages, WebSocket connections, uploads, and name changes
+- Rate-limit session creations, PIN attempts, joins, messages, WebSocket connections, uploads, and name changes
 - Validate all user input, message sizes, participant counts, display names, and file sizes
 - Require explicit consent before receiving a file
 - Verify uploaded files with a hash

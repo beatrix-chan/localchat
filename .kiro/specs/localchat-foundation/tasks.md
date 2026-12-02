@@ -168,7 +168,8 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
   - [ ]* 4.5 Write property test for tic-tac-toe error precedence
     - **Property 22: Tic-tac-toe move errors follow fixed precedence**
-    - Generate requests with overlapping faults and assert unchanged state.
+    - Generate requests with overlapping faults and assert the first error follows the order non-player actor, concluded game, out-of-range cell, occupied cell, wrong-turn actor, with unchanged state after every rejection.
+    - Assert that a sender who is not one of the game's two players receives an identical error for every game status and cell.
     - **Validates: Requirements 11.5, 11.6, 11.7, 11.8, 11.9, 11.10**
 
   - [ ]* 4.6 Write property test for terminal-state detection
@@ -195,6 +196,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ] 6.1 Implement validated environment configuration and capability sets
     - Parse local and hosted modes, safe defaults, listener settings, positive limits, durations, temporary paths, discovery state, and public-session enablement into validated types before startup.
     - Enforce cross-field constraints and field-specific errors.
+    - Include the session-creation rate limit with the other limits; hosted mode sets a strict session-creation limit.
     - _Requirements: 10.6, 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8_
 
   - [ ] 6.2 Implement the concurrent in-memory session registry
@@ -459,7 +461,8 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
   - [ ]* 20.2 Add hosted-mode configuration and restart tests
     - Verify required binding and port behavior, health, origin-safe WebSockets, strict hosted limits, disabled discovery, explicit public-session enablement, cross-realm rejection, and empty state after service-state reconstruction.
-    - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12_
+    - Verify that hosted mode applies a strict session-creation limit and that an over-limit `session.create` returns a typed limit error and creates no session.
+    - _Requirements: 14.3, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12_
 
 - [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
   - Ensure all tests pass, ask the user if questions arise.

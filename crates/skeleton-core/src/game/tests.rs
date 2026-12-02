@@ -181,21 +181,29 @@ fn move_errors_follow_the_fixed_precedence() -> TestResult {
     let mut concluded = active.clone();
     concluded.status = GameStatus::Drawn;
 
-    let cases: [(&TicTacToeSnapshot, &ParticipantId, i64, GameError); 11] = [
-        // A concluded game is refused before every other fault.
-        (&concluded, outsider, 0, GameError::InactiveGame),
+    let cases: [(&TicTacToeSnapshot, &ParticipantId, i64, GameError); 17] = [
+        // A non-player gets the same error whatever the state or cell.
+        (&active, outsider, 8, GameError::NotAPlayer),
+        (&active, outsider, 0, GameError::NotAPlayer),
+        (&active, outsider, 9, GameError::NotAPlayer),
+        (&active, outsider, i64::MIN, GameError::NotAPlayer),
+        (&concluded, outsider, 8, GameError::NotAPlayer),
+        (&concluded, outsider, 0, GameError::NotAPlayer),
+        (&concluded, outsider, -1, GameError::NotAPlayer),
+        // A concluded game is refused to its players before the cell and
+        // turn rules.
         (&concluded, invitee, 9, GameError::InactiveGame),
         (&concluded, inviter, 8, GameError::InactiveGame),
-        // An occupied cell is refused before membership and turn.
-        (&active, outsider, 0, GameError::CellOccupied),
-        (&active, invitee, 4, GameError::CellOccupied),
-        // A cell outside the board is refused before membership and turn.
-        (&active, outsider, 9, GameError::CellOutOfRange),
+        (&concluded, inviter, 0, GameError::InactiveGame),
+        // A cell outside the board is refused before occupancy and turn.
         (&active, invitee, -1, GameError::CellOutOfRange),
+        (&active, invitee, 9, GameError::CellOutOfRange),
         (&active, inviter, i64::MAX, GameError::CellOutOfRange),
         (&active, inviter, i64::MIN, GameError::CellOutOfRange),
-        // Membership is checked before the turn.
-        (&active, outsider, 8, GameError::NotAPlayer),
+        // An occupied cell is refused before the turn.
+        (&active, invitee, 4, GameError::CellOccupied),
+        (&active, inviter, 0, GameError::CellOccupied),
+        // The turn is checked last.
         (&active, invitee, 8, GameError::NotYourTurn),
     ];
     for (state, actor, cell, expected) in cases {
