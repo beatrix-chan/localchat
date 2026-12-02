@@ -64,7 +64,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Cover exact validation errors, generated leading zeroes, all event wire names, direction rejection, and safe error serialization.
     - _Requirements: 3.1, 3.7, 4.8, 17.1, 17.5_
 
-- [ ] 3. Implement Core session, presence, chat, authority, and limits
+- [x] 3. Implement Core session, presence, chat, authority, and limits
   - [x] 3.1 Implement independent rate-limit primitives and policies
     - Define operation classes, scope keys, token or window policies, deterministic state transitions, expiry, and typed limit decisions.
     - Keep budgets independent for PIN attempts, joins, messages, WebSocket connections, uploads, and display-name changes.
@@ -85,7 +85,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Ensure invalid submissions have no allocation, history, or broadcast effect.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-  - [ ] 3.5 Implement the authoritative command dispatcher
+  - [x] 3.5 Implement the authoritative command dispatcher
     - Build trusted command context handling and validate realm, credentialed identity, limits, fields, and authorization before atomic domain transitions.
     - Ignore client-supplied canonical role, ownership, identity, and turn claims in favor of session state.
     - _Requirements: 1.5, 1.6, 2.6, 3.9, 3.11, 14.5_
