@@ -145,13 +145,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate malformed or unauthorized commands across all currently implemented event families and compare canonical state before and after.
     - **Validates: Requirements 5.5, 6.8, 12.7, 12.8, 14.4, 17.6**
 
-- [ ] 4. Implement Core turn-based games and tic-tac-toe
-  - [ ] 4.1 Define the extensible turn-based game interface and invitation lifecycle
+- [x] 4. Implement Core turn-based games and tic-tac-toe
+  - [x] 4.1 Define the extensible turn-based game interface and invitation lifecycle
     - Implement scoped, expiring invitations, accept/decline transitions, unique game IDs, distinct mark assignment, and canonical events.
     - Keep game events independent of chat events.
     - _Requirements: 11.1, 11.2, 11.3, 11.17_
 
-  - [ ] 4.2 Implement tic-tac-toe moves and conclusions
+  - [x] 4.2 Implement tic-tac-toe moves and conclusions
     - Implement the fixed validation precedence, immutable rejection, legal moves, win-before-draw evaluation, abandonment, declined continuation, and injected-clock timeout.
     - Emit complete canonical game state after accepted moves.
     - _Requirements: 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 11.10, 11.11, 11.12, 11.13, 11.14, 11.15, 11.16_
