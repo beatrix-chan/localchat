@@ -242,7 +242,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Exercise managed state, health, WebSocket decoding, unknown events, broadcast resynchronization, expiration, shutdown-client termination, and independent realm registries with Rocket's asynchronous test client.
     - _Requirements: 4.7, 5.9, 5.10, 17.11, 18.2_
 
-- [ ] 7. Checkpoint - Verify the shared foundation gate
+- [x] 7. Checkpoint - Verify the shared foundation gate
   - Ensure all shared Core and server tests pass, ask the user if questions arise.
 
 - [ ] 8. Build the independent LocalChat TUI core-capability work stream
