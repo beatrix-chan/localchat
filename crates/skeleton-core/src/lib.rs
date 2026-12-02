@@ -6,8 +6,10 @@ pub mod identifier;
 pub mod identity;
 pub mod protocol;
 pub mod random;
+pub mod rate_limit;
 pub mod realm;
 pub mod secret;
+pub mod session;
 
 pub use clock::{Clock, ClockError, DeterministicClock, SystemClock, Timestamp, TimestampError};
 pub use error::{
@@ -31,5 +33,16 @@ pub use protocol::{
     MAX_ERROR_MESSAGE_BYTES, MAX_RETRY_AFTER_MS, PROTOCOL_VERSION,
 };
 pub use random::{DeterministicRandomSource, RandomError, RandomSource};
+pub use rate_limit::{
+    RateAdmission, RateLimiter, RateLimiters, RatePolicies, RatePolicy, RatePolicyError, RateScope,
+};
 pub use realm::Realm;
 pub use secret::{Pin, ReconnectCredential, SecretError, SecretString, UploadToken};
+pub use session::{
+    generate_pin, prepare_create, prepare_join, ChatAccepted, ChatLimits, ChatPolicy, ChatSender,
+    CleanupAction, ClosePlan, CloseReason, CreateSession, CreatedSession, Delivery, Departure,
+    Disconnection, JoinApproved, JoinAttempt, JoinRejection, JoinRequested, JoinRequester,
+    Participant, ParticipantConnection, ParticipantDeparture, PendingJoin, Recipient,
+    ReconnectLimits, ReconnectPolicy, Reconnection, Session, SessionDirectory, SessionLifecycle,
+    SessionLimits, SessionPolicy, SessionPolicyError,
+};

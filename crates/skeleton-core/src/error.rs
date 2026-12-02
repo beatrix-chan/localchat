@@ -303,6 +303,16 @@ pub enum LimitedOperation {
 }
 
 impl LimitedOperation {
+    /// Every operation class in declaration order.
+    pub const ALL: [Self; 6] = [
+        Self::PinAttempt,
+        Self::Join,
+        Self::Message,
+        Self::WebSocketConnection,
+        Self::Upload,
+        Self::NameChange,
+    ];
+
     /// Returns a stable diagnostic label.
     #[must_use]
     pub const fn as_str(self) -> &'static str {

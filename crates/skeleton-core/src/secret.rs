@@ -127,20 +127,20 @@ macro_rules! define_opaque_secret {
         /// Compare with `ct_eq`; `==` is intentionally unsupported.
         ///
         #[doc = concat!(
-                    "```\nuse skeleton_core::", stringify!($name), ";\n",
-                    "# fn main() -> Result<(), skeleton_core::SecretError> {\n",
-                    "let (a, b) = (", stringify!($name), "::new(\"abc\")?, ",
-                    stringify!($name), "::new(\"abc\")?);\n",
-                    "assert!(a.ct_eq(&b));\n# Ok(())\n# }\n```"
-                )]
+                            "```\nuse skeleton_core::", stringify!($name), ";\n",
+                            "# fn main() -> Result<(), skeleton_core::SecretError> {\n",
+                            "let (a, b) = (", stringify!($name), "::new(\"abc\")?, ",
+                            stringify!($name), "::new(\"abc\")?);\n",
+                            "assert!(a.ct_eq(&b));\n# Ok(())\n# }\n```"
+                        )]
         ///
         #[doc = concat!(
-                    "```compile_fail\nuse skeleton_core::", stringify!($name), ";\n",
-                    "# fn main() -> Result<(), skeleton_core::SecretError> {\n",
-                    "let (a, b) = (", stringify!($name), "::new(\"abc\")?, ",
-                    stringify!($name), "::new(\"abc\")?);\n",
-                    "assert!(a == b);\n# Ok(())\n# }\n```"
-                )]
+                            "```compile_fail\nuse skeleton_core::", stringify!($name), ";\n",
+                            "# fn main() -> Result<(), skeleton_core::SecretError> {\n",
+                            "let (a, b) = (", stringify!($name), "::new(\"abc\")?, ",
+                            stringify!($name), "::new(\"abc\")?);\n",
+                            "assert!(a == b);\n# Ok(())\n# }\n```"
+                        )]
         #[derive(Clone)]
         pub struct $name(SecretString);
 
