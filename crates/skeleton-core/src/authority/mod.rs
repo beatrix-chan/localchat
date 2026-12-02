@@ -29,8 +29,10 @@
 //!    transfer. With it enabled, an admitted participant's transfer command
 //!    passes steps 4 and 5 and then fails with `TRANSFER_UNAVAILABLE`,
 //!    because the enabled consent and upload state machine is not
-//!    implemented yet. Transfer commands never change state. Every game
-//!    command is available.
+//!    implemented yet. Transfer commands never change state. A hosted web
+//!    authority answers `session.create` with `FEATURE_UNAVAILABLE` unless
+//!    its capabilities enable public session creation; a local network
+//!    authority always accepts it. Every game command is available.
 //! 3. A realm named by `session.create`, `session.join`, or
 //!    `session.reconnect` must be the dispatcher's realm (`REALM_MISMATCH`).
 //! 4. The connection's binding must allow the command

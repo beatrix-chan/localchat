@@ -8,7 +8,7 @@
 //! codec encodes or returns satisfies them.
 
 use super::catalog::{is_valid_event_name, Correlation, EventType, SessionScope};
-use super::error::{ErrorField, ErrorPayload};
+use super::error::{ErrorCode, ErrorField, ErrorPayload};
 use super::event::{ClientEvent, ProtocolEvent, ServerEvent};
 use super::system::{SystemEvent, UnrecognizedErrorCode, UNRECOGNIZED_ERROR_MESSAGE};
 use crate::{ProtocolError, RequestId, SessionId};
@@ -19,6 +19,7 @@ pub const PROTOCOL_VERSION: u16 = 1;
 
 pub(crate) const REQUEST_ID_FIELD: ErrorField = ErrorField::from_static("request_id");
 pub(crate) const SESSION_FIELD: ErrorField = ErrorField::from_static("session");
+pub(crate) const TYPE_FIELD: ErrorField = ErrorField::from_static("type");
 
 /// Applies the catalog's correlation and session-scope rules.
 pub(crate) fn check_catalog_rules(
@@ -197,6 +198,23 @@ impl UnknownEventEnvelope {
     #[must_use]
     pub const fn request_id(&self) -> Option<&RequestId> {
         self.request_id.as_ref()
+    }
+
+    /// Builds the non-fatal answer a server sends for this event:
+    /// `FEATURE_UNAVAILABLE` naming the `type` field, correlated with the
+    /// validated `request_id` when the envelope had one.
+    ///
+    /// The answer reports that this server does not support the event. It
+    /// carries no part of the received envelope except the validated
+    /// correlation, and the connection stays open.
+    #[must_use]
+    pub fn to_payload(&self) -> ErrorPayload {
+        ErrorPayload::from_parts(
+            ErrorCode::FeatureUnavailable,
+            self.request_id.clone(),
+            Some(TYPE_FIELD),
+            None,
+        )
     }
 }
 

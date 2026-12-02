@@ -272,6 +272,17 @@ impl Session {
         self.pin.ct_eq(pin)
     }
 
+    /// Returns the session PIN, which never changes.
+    ///
+    /// The concurrent registry keeps a copy beside the session so it can
+    /// find a session by PIN, and keep PINs unique, without locking every
+    /// session. Compare it only with [`Pin::ct_eq`]. Never log it or send it
+    /// anywhere except the host's `session.created`.
+    #[must_use]
+    pub const fn pin(&self) -> &Pin {
+        &self.pin
+    }
+
     /// Returns one admitted participant.
     #[must_use]
     pub fn participant(&self, participant_id: &ParticipantId) -> Option<&Participant> {

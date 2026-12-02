@@ -212,6 +212,16 @@ fn unknown_event_names_are_non_fatal_outcomes() -> FixtureResult<()> {
     assert_eq!(unknown.session(), Some(&fixtures::session_id()?));
     assert_eq!(unknown.request_id(), Some(&fixtures::request_id()?));
 
+    // The server answers with a correlated, non-fatal typed outcome that
+    // carries nothing from the received envelope but its correlation.
+    let answer = unknown.to_payload();
+    assert_eq!(answer.code(), ErrorCode::FeatureUnavailable);
+    assert_eq!(answer.request_id(), Some(&fixtures::request_id()?));
+    assert_eq!(answer.field().map(ErrorField::as_str), Some("type"));
+    assert_eq!(answer.retry_after_ms(), None);
+    let encoded = String::from_utf8(codec().encode_server(&ServerEnvelope::error(None, answer))?)?;
+    assert!(!encoded.contains("chat.react") && !encoded.contains("wave"));
+
     let broadcast = json!({ "v": 1, "type": "presence.typing", "session": SESSION, "payload": {} });
     let ServerDecodeOutcome::Unknown(unknown) = server(&broadcast)?? else {
         panic!("expected an unknown-event outcome");

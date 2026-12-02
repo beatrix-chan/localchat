@@ -1,8 +1,7 @@
 //! Declarative results of accepted commands.
 
 use super::context::ConnectionBinding;
-use crate::protocol::system::SystemEvent;
-use crate::protocol::{Envelope, ServerEnvelope, ServerEvent, SessionScope};
+use crate::protocol::ServerEnvelope;
 use crate::session::{CleanupAction, Delivery};
 use crate::{ConnectionId, ProtocolError, RequestId, SessionId};
 
@@ -78,16 +77,7 @@ impl Transition {
         delivery: &Delivery,
         connection_id: &ConnectionId,
     ) -> Result<ServerEnvelope, ProtocolError> {
-        let session = (delivery.event.event_type().session_scope() == SessionScope::Required)
-            .then(|| self.session_id.clone());
-        if let ServerEvent::System(SystemEvent::Error(payload)) = &delivery.event {
-            // An error envelope takes its correlation from its payload.
-            return Ok(ServerEnvelope::error(session, payload.clone()));
-        }
-        let request_id = delivery
-            .request_id
-            .clone()
-            .or_else(|| (*connection_id == self.origin).then(|| self.request_id.clone()));
-        Envelope::new(session, request_id, delivery.event.clone())
+        let fallback = (*connection_id == self.origin).then(|| self.request_id.clone());
+        delivery.clone().into_envelope(&self.session_id, fallback)
     }
 }

@@ -54,6 +54,10 @@ const HOST: u8 = 1;
 const GUEST: u8 = 2;
 const REQUESTER: u8 = 3;
 const SPARE: u8 = 4;
+const PUBLIC_CREATION: CapabilitySet = CapabilitySet {
+    public_session_creation: true,
+    ..CapabilitySet::DISABLED
+};
 
 /// An endless xorshift byte stream that counts the bytes it hands out.
 struct TestRandom {
@@ -267,6 +271,11 @@ struct Harness {
 impl Harness {
     fn new(realm: Realm, budgets: Budgets) -> Result<Self, Box<dyn Error>> {
         Self::with_capabilities(realm, budgets, CapabilitySet::DISABLED)
+    }
+
+    /// A hosted web authority that accepts public session creation.
+    fn hosted() -> Result<Self, Box<dyn Error>> {
+        Self::with_capabilities(Realm::HostedWeb, Budgets::GENEROUS, PUBLIC_CREATION)
     }
 
     fn with_capabilities(
@@ -565,7 +574,7 @@ fn cross_realm_requests_fail_with_an_isolation_error() -> TestResult {
     harness.assert_rejected(&routed, send, ErrorCode::RealmMismatch)?;
 
     // Commands that name the other realm.
-    let web_session = Harness::new(Realm::HostedWeb, Budgets::GENEROUS)?.create(&spare)?;
+    let web_session = Harness::hosted()?.create(&spare)?;
     let credential = ReconnectCredential::new("a".repeat(64))?;
     let unbound = harness.context(&spare);
     let foreign = [
@@ -601,7 +610,7 @@ fn cross_realm_requests_fail_with_an_isolation_error() -> TestResult {
 
     // A hosted web session that reached this store is never acted on, even
     // through a binding that names it.
-    let mut web = Harness::new(Realm::HostedWeb, Budgets::GENEROUS)?;
+    let mut web = Harness::hosted()?;
     let leaked = web.create(&spare)?;
     let session = web
         .store
@@ -615,6 +624,38 @@ fn cross_realm_requests_fail_with_an_isolation_error() -> TestResult {
     };
     let send = harness.envelope(Some(&leaked.session_id), chat("hi"))?;
     harness.assert_rejected(&bound, send, ErrorCode::RealmMismatch)?;
+    Ok(())
+}
+
+#[test]
+fn hosted_session_creation_requires_public_session_creation() -> TestResult {
+    let host = connection(HOST)?;
+    let create = |realm| {
+        ClientEvent::from(SessionCommand::Create(SessionCreate {
+            realm,
+            display_name: RequestedDisplayName::new(HOST_NAME),
+        }))
+    };
+
+    // Disabled: refused before the realm, binding, budget, or random source
+    // is examined, so nothing changes and nothing is spent.
+    let mut closed = Harness::new(Realm::HostedWeb, Budgets::GENEROUS)?;
+    let unbound = closed.context(&host);
+    for realm in Realm::ALL {
+        let envelope = closed.envelope(None, create(realm))?;
+        closed.assert_rejected(&unbound, envelope, ErrorCode::FeatureUnavailable)?;
+    }
+    assert!(closed.store.snapshot().is_empty());
+
+    // Enabled: hosted creation proceeds through the usual checks.
+    let mut open = Harness::hosted()?;
+    let hosted = open.create(&host)?;
+    assert!(open.store.session(&hosted.session_id).is_some());
+
+    // Local network authorities never need the capability.
+    let mut local = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let created = local.create(&host)?;
+    assert!(local.store.session(&created.session_id).is_some());
     Ok(())
 }
 
@@ -978,7 +1019,10 @@ fn transfer_commands_are_unavailable_and_create_no_state() -> TestResult {
 #[test]
 fn file_transfer_capability_gates_transfer_commands_and_snapshots() -> TestResult {
     for file_transfer in [false, true] {
-        let capabilities = CapabilitySet { file_transfer };
+        let capabilities = CapabilitySet {
+            file_transfer,
+            ..CapabilitySet::DISABLED
+        };
         let mut harness =
             Harness::with_capabilities(Realm::LocalNetwork, Budgets::GENEROUS, capabilities)?;
         let host = connection(HOST)?;
