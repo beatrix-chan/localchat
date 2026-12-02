@@ -269,6 +269,13 @@ impl CommandDispatcher {
 
     /// `session.create`: creates a session with the sender as host.
     ///
+    /// A hosted web authority creates sessions only when its capabilities
+    /// enable public session creation, because anyone who reaches a hosted
+    /// service could otherwise create sessions on it. Otherwise the command
+    /// fails with `FEATURE_UNAVAILABLE` before anything else is examined or
+    /// spent. A local network authority always accepts creation from the
+    /// TUI host.
+    ///
     /// Spends one session-creation token from the peer scope before any
     /// field validation or random draw, so a failed attempt still counts and
     /// an over-limit request changes nothing.
@@ -280,6 +287,9 @@ impl CommandDispatcher {
         command: &Command<'_>,
         create: &SessionCreate,
     ) -> Result<Transition, DomainError> {
+        if self.realm == Realm::HostedWeb {
+            self.capabilities.require_public_session_creation()?;
+        }
         self.ensure_realm(create.realm)?;
         ensure_unbound(command.context)?;
         limiters.acquire(

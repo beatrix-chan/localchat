@@ -9,7 +9,7 @@
 use crate::identity::NameError;
 use crate::protocol::error::{ErrorCode, ErrorField, ErrorPayload};
 use crate::transfer::FileRequestError;
-use crate::{RandomError, RequestId};
+use crate::{ClockError, RandomError, RequestId};
 use std::fmt;
 use std::time::Duration;
 use thiserror::Error;
@@ -124,6 +124,12 @@ impl DomainError {
 impl From<RandomError> for DomainError {
     fn from(error: RandomError) -> Self {
         Self::Internal(InternalError::RandomSource(error))
+    }
+}
+
+impl From<ClockError> for DomainError {
+    fn from(error: ClockError) -> Self {
+        Self::Internal(InternalError::Clock(error))
     }
 }
 
@@ -677,6 +683,9 @@ pub enum InternalError {
     /// The secure random source failed.
     #[error("secure random source failed")]
     RandomSource(#[source] RandomError),
+    /// The server wall clock could not produce a canonical timestamp.
+    #[error("server clock failed")]
+    Clock(#[source] ClockError),
 }
 
 impl InternalError {
@@ -695,7 +704,7 @@ impl InternalError {
             Self::TemporaryStorage { .. } => ErrorCode::TemporaryStorageFailure,
             Self::BroadcastLagged { .. } => ErrorCode::BroadcastLagged,
             Self::ShutdownTimeout => ErrorCode::ShutdownTimeout,
-            Self::RandomSource(_) => ErrorCode::Internal,
+            Self::RandomSource(_) | Self::Clock(_) => ErrorCode::Internal,
         }
     }
 }
@@ -708,7 +717,7 @@ mod tests {
         SessionError, TransferError, UnavailableReason,
     };
     use crate::protocol::error::{ErrorCode, ErrorField, ErrorPayload, MAX_RETRY_AFTER_MS};
-    use crate::{Pin, RandomError, RequestId, UploadToken};
+    use crate::{ClockError, Pin, RandomError, RequestId, UploadToken};
     use std::collections::BTreeSet;
     use std::error::Error;
     use std::time::Duration;
@@ -779,6 +788,7 @@ mod tests {
             InternalError::BroadcastLagged { skipped: 3 }.into(),
             InternalError::ShutdownTimeout.into(),
             RandomError::Unavailable.into(),
+            ClockError::OutOfRange.into(),
         ]
     }
 

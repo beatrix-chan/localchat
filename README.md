@@ -55,6 +55,7 @@ The TUI is planned to use [Clap] with `create`, `join` and `discover` commands. 
 Web endpoints named in the plan *(planned)*:
 
 - `/healthz`: health check
+- `/api/events`: WebSocket event stream for creating or joining a session
 - `/api/sessions/<session>/events`: WebSocket event stream
 - `/api/sessions/<session>/files/<transfer>/upload`: file upload, with a one-time token
 - `/docs/`: documentation site

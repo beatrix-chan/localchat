@@ -7,8 +7,8 @@
 use crate::protocol::presence::{ParticipantLeft, PresenceEvent};
 use crate::protocol::session::{SessionClosed, SessionEvent};
 use crate::protocol::system::{ServerShutdown, SessionExpired, SystemEvent};
-use crate::protocol::ServerEvent;
-use crate::{ConnectionId, ParticipantId, Realm, RequestId, SessionId, TransferId};
+use crate::protocol::{Envelope, ServerEnvelope, ServerEvent, SessionScope};
+use crate::{ConnectionId, ParticipantId, ProtocolError, Realm, RequestId, SessionId, TransferId};
 
 /// Who receives one server event.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -47,6 +47,34 @@ impl Delivery {
             request_id: None,
             event,
         }
+    }
+
+    /// Builds the envelope that carries this delivery within `session_id`.
+    ///
+    /// - `request_id` is the delivery's stored correlation when it has one.
+    ///   Otherwise it is `fallback_request_id`, which callers set only for
+    ///   the copy sent to the connection whose command produced the
+    ///   delivery. Server-initiated deliveries pass `None`.
+    /// - `system.error` takes its correlation from its payload.
+    /// - `session` is set only for events whose catalog entry requires it,
+    ///   so join requesters never learn the session identifier before they
+    ///   are admitted.
+    ///
+    /// [`Transition::envelope_for`](crate::Transition::envelope_for) applies
+    /// the same rules. Fails only when the result would break a catalog rule.
+    pub fn into_envelope(
+        self,
+        session_id: &SessionId,
+        fallback_request_id: Option<RequestId>,
+    ) -> Result<ServerEnvelope, ProtocolError> {
+        let session = (self.event.event_type().session_scope() == SessionScope::Required)
+            .then(|| session_id.clone());
+        if let ServerEvent::System(SystemEvent::Error(payload)) = self.event {
+            // An error envelope takes its correlation from its payload.
+            return Ok(ServerEnvelope::error(session, payload));
+        }
+        let request_id = self.request_id.or(fallback_request_id);
+        Envelope::new(session, request_id, self.event)
     }
 }
 

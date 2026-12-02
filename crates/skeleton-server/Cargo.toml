@@ -9,4 +9,15 @@ publish.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+getrandom.workspace = true
+rocket.workspace = true
+rocket_ws.workspace = true
 skeleton-core = { path = "../skeleton-core" }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
+tracing-subscriber.workspace = true

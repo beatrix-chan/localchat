@@ -1,0 +1,155 @@
+//! WebSocket upgrade routes and connection adapters.
+//!
+//! # Routes
+//!
+//! Both routes are relative, so a browser builds its URL from
+//! `window.location.origin`, replacing `http` with `ws` or `https` with
+//! `wss`, and a terminal client from the server address it was given. No
+//! route depends on the host name, port, or scheme.
+//!
+//! - [`EVENTS_PATH`] (`/api/events`) serves a connection that is not yet in a
+//!   session. `session.create` and `session.join` must have a `null` session
+//!   because the sender is not a participant yet, so they need a route
+//!   without a session identifier. The same connection then carries the
+//!   session it creates or is admitted to, and may send any client command.
+//! - `/api/sessions/<session>/events`, from [`session_events_path`], serves a
+//!   connection for one known session, typically to send
+//!   `session.reconnect`. Every known command on it must address that
+//!   session; anything else, including `session.create` and `session.join`,
+//!   fails with `MALFORMED_MESSAGE` naming `session`. A malformed session
+//!   identifier answers the upgrade with `404 Not Found`. A well-formed but
+//!   unknown identifier is accepted at upgrade, so the route reveals nothing
+//!   about which sessions exist.
+//!
+//! # Limits
+//!
+//! The WebSocket message and frame limits are set from
+//! [`SecurityLimits::max_frame_bytes`](crate::SecurityLimits::max_frame_bytes)
+//! before the upgrade completes, so an oversized message is refused before
+//! any decoding. Each upgrade spends one WebSocket-connection token from the
+//! peer's address scope. Over budget, the connection is upgraded, sent one
+//! uncorrelated `system.error` with `RATE_LIMITED` or `CAPACITY_EXCEEDED`,
+//! and closed with close code 1013, so browser and terminal clients both
+//! see the typed limit error.
+//!
+//! # Shutdown
+//!
+//! An upgrade that arrives after graceful shutdown has begun is not
+//! admitted. It is upgraded, sent one uncorrelated `server.shutdown`, and
+//! closed with close code 1001 ("going away").
+
+pub(crate) mod connection;
+mod socket;
+
+#[cfg(test)]
+mod tests;
+
+use connection::RouteScope;
+
+use crate::state::ServiceState;
+use rocket::http::Status;
+use rocket::request::{FromRequest, Outcome, Request};
+use rocket::State;
+use rocket_ws::{Channel, WebSocket};
+use skeleton_core::SessionId;
+use std::convert::Infallible;
+use std::net::IpAddr;
+use std::num::NonZeroUsize;
+
+/// The WebSocket route for a connection that is not yet in a session.
+pub const EVENTS_PATH: &str = "/api/events";
+
+/// The read buffer each connection allocates. It does not limit message
+/// size.
+const READ_BUFFER_BYTES: usize = 8 * 1024;
+
+/// Returns the WebSocket route for a connection to `session_id`.
+#[must_use]
+pub fn session_events_path(session_id: &SessionId) -> String {
+    format!("/api/sessions/{session_id}/events")
+}
+
+/// Returns the WebSocket settings for a server whose largest accepted
+/// message is `max_message_bytes`.
+///
+/// Both the complete-message limit and the single-frame limit are
+/// `max_message_bytes`, and the read buffer stays small so idle connections
+/// are cheap.
+#[must_use]
+pub(crate) fn websocket_config(max_message_bytes: NonZeroUsize) -> rocket_ws::Config {
+    rocket_ws::Config::default()
+        .read_buffer_size(READ_BUFFER_BYTES)
+        .max_message_size(Some(max_message_bytes.get()))
+        .max_frame_size(Some(max_message_bytes.get()))
+}
+
+/// The TCP peer address of a request, if the transport reports one.
+///
+/// Forwarding headers are never consulted, because any client can set them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PeerAddress(pub(crate) Option<IpAddr>);
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for PeerAddress {
+    type Error = Infallible;
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        Outcome::Success(Self(request.remote().map(|address| address.ip())))
+    }
+}
+
+/// `GET /api/events`: a connection that is not yet in a session.
+#[rocket::get("/api/events")]
+pub(crate) fn events(
+    ws: WebSocket,
+    peer: PeerAddress,
+    state: &State<ServiceState>,
+) -> Channel<'static> {
+    upgrade(ws, state.inner().clone(), RouteScope::Any, peer)
+}
+
+/// `GET /api/sessions/<session>/events`: a connection for one session.
+#[rocket::get("/api/sessions/<session>/events")]
+pub(crate) fn session_events(
+    session: &str,
+    ws: WebSocket,
+    peer: PeerAddress,
+    state: &State<ServiceState>,
+) -> Result<Channel<'static>, Status> {
+    let session_id = SessionId::parse(session).map_err(|_| Status::NotFound)?;
+    Ok(upgrade(
+        ws,
+        state.inner().clone(),
+        RouteScope::Session(session_id),
+        peer,
+    ))
+}
+
+/// Applies the frame limits, admits the peer, and hands the upgraded socket
+/// to a tracked connection task.
+///
+/// The connection counts as a tracked task from the moment the upgrade is
+/// accepted, so graceful shutdown also waits for upgrades still in flight.
+/// Once shutdown has begun, the peer is not admitted: it spends no budget,
+/// receives `server.shutdown`, and is closed.
+fn upgrade(
+    ws: WebSocket,
+    service: ServiceState,
+    route: RouteScope,
+    peer: PeerAddress,
+) -> Channel<'static> {
+    let config = websocket_config(service.config().limits().max_frame_bytes());
+    let admission = (!service.is_shutting_down()).then(|| service.admit(peer.0));
+    let tracked = service.tasks().token();
+    ws.config(config).channel(move |stream| {
+        Box::pin(async move {
+            let _tracked = tracked;
+            match admission {
+                Some(Ok(admission)) => socket::serve(service, admission, route, stream).await,
+                Some(Err(error)) => socket::refuse(&service, &error, stream).await,
+                None => socket::decline(&service, stream).await,
+            }
+            Ok(())
+        })
+    })
+}

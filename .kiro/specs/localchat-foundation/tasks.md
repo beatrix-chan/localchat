@@ -192,29 +192,30 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify every transfer command decodes consistently and returns the typed unavailable result without creating transfer state when the capability is off.
     - _Requirements: 4.10, 12.10, 17.8_
 
-- [ ] 6. Implement essential shared server infrastructure
-  - [ ] 6.1 Implement validated environment configuration and capability sets
+- [x] 6. Implement essential shared server infrastructure
+  - [x] 6.1 Implement validated environment configuration and capability sets
     - Parse local and hosted modes, safe defaults, listener settings, positive limits, durations, temporary paths, discovery state, and public-session enablement into validated types before startup.
     - Enforce cross-field constraints and field-specific errors.
     - Include the session-creation rate limit with the other limits; hosted mode sets a strict session-creation limit.
-    - _Requirements: 10.6, 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8_
+    - Include the total session cap (`LOCALCHAT_MAX_SESSIONS`, nonzero) with the other limits; hosted mode sets a strict cap, and the registry refuses `session.create` with `CAPACITY_EXCEEDED` at the cap before any session or PIN is made.
+    - _Requirements: 10.6, 14.1, 14.2, 14.4, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8_
 
-  - [ ] 6.2 Implement the concurrent in-memory session registry
+  - [x] 6.2 Implement the concurrent in-memory session registry
     - Store realm-bound sessions with session-scoped synchronization, atomic transitions, deterministic event sequencing, and bounded broadcast channels.
     - Release locks before all network, broadcast, hash, and file awaits.
     - _Requirements: 1.3, 1.6, 5.11, 18.4_
 
-  - [ ] 6.3 Implement Rocket application state, health, and WebSocket adapters
+  - [x] 6.3 Implement Rocket application state, health, and WebSocket adapters
     - Register thread-safe managed state, `/healthz`, frame limits, connection identities, direction-aware codec handling, correlated errors, broadcasts, lag resynchronization, and origin-compatible upgrade routes.
     - Keep transport adapters from mutating sessions directly.
     - _Requirements: 2.2, 4.5, 4.6, 4.7, 5.10, 14.3, 18.2, 18.3_
 
-  - [ ] 6.4 Implement expiration and graceful-shutdown supervision
+  - [x] 6.4 Implement expiration and graceful-shutdown supervision
     - Track session, reconnect, game, transfer, and rate-limit deadlines with an injected clock.
     - Stop admission, broadcast `server.shutdown`, bound task completion, and execute idempotent session cleanup.
     - _Requirements: 5.9, 5.10, 15.2, 15.6_
 
-  - [ ] 6.5 Implement structured diagnostics and redaction
+  - [x] 6.5 Implement structured diagnostics and redaction
     - Emit bounded lifecycle, connection, event-family, realm, and error metadata while excluding PINs, reconnect credentials, upload tokens, file bytes, and complete chat bodies.
     - _Requirements: 15.3, 15.4, 15.5_
 
@@ -457,12 +458,18 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ] 20.1 Implement hosted-mode startup and deployment configuration
     - After separate approval to create or change `render.yaml`, configure repository-root builds for LocalChat Web and Zola, start only LocalChat Web, bind to `0.0.0.0`, read `PORT`, disable discovery, and require explicit public-session enablement.
     - Do not deploy the TUI, add Docker, or perform a live deployment.
-    - _Requirements: 18.1, 18.5, 18.6, 18.7, 18.9, 18.10, 19.8, 20.7_
+    - In hosted mode with `LOCALCHAT_TRUSTED_PROXY=true`, read the client IP from the rightmost untrusted hop of Render's `X-Forwarded-For` header, falling back to the socket address when the header is missing or has no valid entry. With the setting absent or off, and always in local mode, use the socket address and ignore forwarding headers. The setting defaults to off, and `true` is rejected in local mode with a field-specific configuration error.
+    - Key the WebSocket-connection, session-creation, PIN-attempt, and join rate-limit scopes by that client IP.
+    - Before turning the setting on, confirm on a non-production Render service how many `X-Forwarded-For` entries Render's proxy appends; Render's documentation does not state this.
+    - _Requirements: 14.3, 18.1, 18.5, 18.6, 18.7, 18.9, 18.10, 18.14, 18.15, 18.16, 18.17, 19.8, 20.7_
 
   - [ ]* 20.2 Add hosted-mode configuration and restart tests
     - Verify required binding and port behavior, health, origin-safe WebSockets, strict hosted limits, disabled discovery, explicit public-session enablement, cross-realm rejection, and empty state after service-state reconstruction.
     - Verify that hosted mode applies a strict session-creation limit and that an over-limit `session.create` returns a typed limit error and creates no session.
-    - _Requirements: 14.3, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12_
+    - Verify that hosted mode applies a strict total session cap (`LOCALCHAT_MAX_SESSIONS`) and that `session.create` at the cap returns `CAPACITY_EXCEEDED` and creates no session.
+    - Verify that spoofed `X-Forwarded-For` headers are ignored, and rate-limit scopes use the socket address, when `LOCALCHAT_TRUSTED_PROXY` is off and always in local mode.
+    - Verify that with the setting on, client-supplied entries left of the rightmost untrusted hop cannot change the rate-limit scope, and a missing or malformed header falls back to the socket address.
+    - _Requirements: 14.1, 14.3, 14.4, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17_
 
 - [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
   - Ensure all tests pass, ask the user if questions arise.

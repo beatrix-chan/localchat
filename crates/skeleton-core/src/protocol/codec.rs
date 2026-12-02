@@ -22,7 +22,7 @@ use super::catalog::{is_valid_event_name, Direction, EventType};
 use super::envelope::{
     check_catalog_rules, ClientEnvelope, DecodeOutcome, Envelope, ServerDecodeOutcome,
     ServerEnvelope, UnknownEventEnvelope, UnknownEventName, UnrecognizedErrorEnvelope,
-    PROTOCOL_VERSION, REQUEST_ID_FIELD, SESSION_FIELD,
+    PROTOCOL_VERSION, REQUEST_ID_FIELD, SESSION_FIELD, TYPE_FIELD,
 };
 use super::error::{ErrorCode, ErrorField, ErrorPayload};
 use super::event::{ClientEvent, ProtocolEvent, ServerEvent};
@@ -42,7 +42,6 @@ const DEFAULT_FRAME_LIMIT: NonZeroUsize =
     NonZeroUsize::MIN.saturating_add(DEFAULT_MAX_FRAME_BYTES - 1);
 
 const VERSION_FIELD: ErrorField = ErrorField::from_static("v");
-const TYPE_FIELD: ErrorField = ErrorField::from_static("type");
 const PAYLOAD_FIELD: ErrorField = ErrorField::from_static("payload");
 const PAYLOAD_CODE_FIELD: ErrorField = ErrorField::from_static("payload.code");
 const PAYLOAD_MESSAGE_FIELD: ErrorField = ErrorField::from_static("payload.message");
