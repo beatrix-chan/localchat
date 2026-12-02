@@ -8,7 +8,7 @@ use crate::protocol::presence::{ParticipantLeft, PresenceEvent};
 use crate::protocol::session::{SessionClosed, SessionEvent};
 use crate::protocol::system::{ServerShutdown, SessionExpired, SystemEvent};
 use crate::protocol::ServerEvent;
-use crate::{ConnectionId, ParticipantId, Realm, RequestId, SessionId};
+use crate::{ConnectionId, ParticipantId, Realm, RequestId, SessionId, TransferId};
 
 /// Who receives one server event.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -97,6 +97,19 @@ pub enum CleanupAction {
     DeleteTemporaryFiles {
         /// The owning session.
         session_id: SessionId,
+    },
+    /// Stop accepting bytes for one transfer: refuse its upload token and
+    /// end any upload stream in progress. Core has already removed the
+    /// upload authorization from the transfer state.
+    RevokeUploadAuthorization {
+        /// The transfer whose authorization is revoked.
+        transfer_id: TransferId,
+    },
+    /// Delete the temporary file of one transfer. Nothing to delete is not
+    /// an error.
+    DeleteTemporaryFile {
+        /// The transfer whose temporary file is deleted.
+        transfer_id: TransferId,
     },
     /// Send one notice while the connection is still writable.
     Notify(Box<Delivery>),

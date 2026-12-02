@@ -275,7 +275,10 @@ impl Fixture {
 /// Orders plan steps: revocation and deletion, notices, detachment, removal.
 fn stage(step: &CleanupAction) -> u8 {
     match step {
-        CleanupAction::RevokeParticipant { .. } | CleanupAction::DeleteTemporaryFiles { .. } => 0,
+        CleanupAction::RevokeParticipant { .. }
+        | CleanupAction::DeleteTemporaryFiles { .. }
+        | CleanupAction::RevokeUploadAuthorization { .. }
+        | CleanupAction::DeleteTemporaryFile { .. } => 0,
         CleanupAction::Notify(_) => 1,
         CleanupAction::DetachConnection { .. } => 2,
         CleanupAction::RemoveSession { .. } => 3,

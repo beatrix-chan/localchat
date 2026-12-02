@@ -24,9 +24,13 @@
 //!
 //! 1. The route realm in the context must be the dispatcher's realm
 //!    (`REALM_MISMATCH`).
-//! 2. Transfer commands are answered with `FEATURE_UNAVAILABLE`. File
-//!    transfer is not implemented yet, so these commands never change
-//!    state. Every game command is available.
+//! 2. Transfer commands are answered with `FEATURE_UNAVAILABLE` unless the
+//!    dispatcher's [`CapabilitySet`](crate::CapabilitySet) enables file
+//!    transfer. With it enabled, an admitted participant's transfer command
+//!    passes steps 4 and 5 and then fails with `TRANSFER_UNAVAILABLE`,
+//!    because the enabled consent and upload state machine is not
+//!    implemented yet. Transfer commands never change state. Every game
+//!    command is available.
 //! 3. A realm named by `session.create`, `session.join`, or
 //!    `session.reconnect` must be the dispatcher's realm (`REALM_MISMATCH`).
 //! 4. The connection's binding must allow the command

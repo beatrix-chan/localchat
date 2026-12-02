@@ -91,7 +91,7 @@ impl SessionPolicy {
 
 /// Accepts a duration of at least one millisecond that fits in a `u64`
 /// count of milliseconds.
-pub(super) fn checked_duration(
+pub(crate) fn checked_duration(
     value: Duration,
     field: &'static str,
 ) -> Result<Duration, SessionPolicyError> {

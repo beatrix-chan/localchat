@@ -182,8 +182,8 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate accepted moves, participant departures, declined continuation, and fake-clock timeout transitions.
     - **Validates: Requirements 11.11, 11.14, 11.15, 11.16**
 
-- [ ] 5. Define the disabled-by-default transfer contract in Core
-  - [ ] 5.1 Implement transfer metadata, states, validation, and capability gating
+- [x] 5. Define the disabled-by-default transfer contract in Core
+  - [x] 5.1 Implement transfer metadata, states, validation, and capability gating
     - Define sanitized metadata, untrusted content metadata, transfer states, upload authorization bindings, terminal outcomes, and declarative cleanup actions without file I/O.
     - Return `FEATURE_UNAVAILABLE` when file transfer is disabled; do not yet implement enabled upload or download behavior.
     - _Requirements: 2.1, 12.2, 12.6, 12.10, 13.11_

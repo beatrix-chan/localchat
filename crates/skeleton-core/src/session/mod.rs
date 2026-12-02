@@ -87,6 +87,8 @@ pub use games::{
 pub use lifecycle::{Departure, ParticipantDeparture};
 pub use pin::generate_pin;
 pub use plan::{CleanupAction, ClosePlan, CloseReason, Delivery, Recipient};
+pub(crate) use policy::checked_duration;
 pub use policy::{SessionLimits, SessionPolicy, SessionPolicyError};
 pub use presence::{Disconnection, ReconnectLimits, ReconnectPolicy, Reconnection};
+pub(crate) use state::deadline;
 pub use state::{Participant, ParticipantConnection, PendingJoin, Session, SessionLifecycle};

@@ -33,9 +33,9 @@ use crate::session::{
     ReconnectLimits, ReconnectPolicy, Session, SessionLimits, SessionPolicy,
 };
 use crate::{
-    ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId, ParticipantId, Pin,
-    RandomError, RandomSource, Realm, ReconnectCredential, RequestId, SessionId, Timestamp,
-    TransferId,
+    CapabilitySet, ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId,
+    ParticipantId, Pin, RandomError, RandomSource, Realm, ReconnectCredential, RequestId,
+    SessionId, Timestamp, TransferId,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -266,8 +266,16 @@ struct Harness {
 
 impl Harness {
     fn new(realm: Realm, budgets: Budgets) -> Result<Self, Box<dyn Error>> {
+        Self::with_capabilities(realm, budgets, CapabilitySet::DISABLED)
+    }
+
+    fn with_capabilities(
+        realm: Realm,
+        budgets: Budgets,
+        capabilities: CapabilitySet,
+    ) -> Result<Self, Box<dyn Error>> {
         Ok(Self {
-            dispatcher: CommandDispatcher::new(realm, policies()?),
+            dispatcher: CommandDispatcher::new(realm, policies()?, capabilities),
             store: MemoryStore::default(),
             limiters: rate_limiters(budgets)?,
             random: TestRandom::new(0x9e37_79b9_7f4a_7c15),
@@ -964,6 +972,58 @@ fn transfer_commands_are_unavailable_and_create_no_state() -> TestResult {
     }
     // `file.request`, `file.accept`, `file.reject`, and `file.cancel`.
     assert_eq!(checked, 4);
+    Ok(())
+}
+
+#[test]
+fn file_transfer_capability_gates_transfer_commands_and_snapshots() -> TestResult {
+    for file_transfer in [false, true] {
+        let capabilities = CapabilitySet { file_transfer };
+        let mut harness =
+            Harness::with_capabilities(Realm::LocalNetwork, Budgets::GENEROUS, capabilities)?;
+        let host = connection(HOST)?;
+        let created = harness.send(
+            &host,
+            SessionCommand::Create(SessionCreate {
+                realm: Realm::LocalNetwork,
+                display_name: RequestedDisplayName::new(HOST_NAME),
+            }),
+        )?;
+        let advertised = created
+            .deliveries
+            .iter()
+            .find_map(|delivery| match &delivery.event {
+                ServerEvent::Session(SessionEvent::Created(created)) => {
+                    Some(created.session.capabilities)
+                }
+                _ => None,
+            })
+            .ok_or("expected session.created")?;
+        assert_eq!(advertised, capabilities.session_capabilities());
+
+        // Disabled: refused before identity. Enabled: identity is checked,
+        // then no transfer can be created or found yet.
+        let (admitted, outsider) = if file_transfer {
+            (
+                ErrorCode::TransferUnavailable,
+                ErrorCode::InvalidReconnectState,
+            )
+        } else {
+            (ErrorCode::FeatureUnavailable, ErrorCode::FeatureUnavailable)
+        };
+        let session_id = created.session_id.clone();
+        let host_context = harness.context(&host);
+        let outsider_context = harness.context(&connection(SPARE)?);
+        for event in client_events()? {
+            if event.event_type().family() != EventFamily::Transfer {
+                continue;
+            }
+            let envelope = harness.envelope(Some(&session_id), event.clone())?;
+            harness.assert_rejected(&host_context, envelope, admitted)?;
+            let envelope = harness.envelope(Some(&session_id), event)?;
+            harness.assert_rejected(&outsider_context, envelope, outsider)?;
+        }
+    }
     Ok(())
 }
 
