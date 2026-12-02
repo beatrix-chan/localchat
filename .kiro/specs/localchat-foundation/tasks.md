@@ -192,29 +192,29 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify every transfer command decodes consistently and returns the typed unavailable result without creating transfer state when the capability is off.
     - _Requirements: 4.10, 12.10, 17.8_
 
-- [ ] 6. Implement essential shared server infrastructure
-  - [ ] 6.1 Implement validated environment configuration and capability sets
+- [x] 6. Implement essential shared server infrastructure
+  - [x] 6.1 Implement validated environment configuration and capability sets
     - Parse local and hosted modes, safe defaults, listener settings, positive limits, durations, temporary paths, discovery state, and public-session enablement into validated types before startup.
     - Enforce cross-field constraints and field-specific errors.
     - Include the session-creation rate limit with the other limits; hosted mode sets a strict session-creation limit.
     - _Requirements: 10.6, 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8_
 
-  - [ ] 6.2 Implement the concurrent in-memory session registry
+  - [x] 6.2 Implement the concurrent in-memory session registry
     - Store realm-bound sessions with session-scoped synchronization, atomic transitions, deterministic event sequencing, and bounded broadcast channels.
     - Release locks before all network, broadcast, hash, and file awaits.
     - _Requirements: 1.3, 1.6, 5.11, 18.4_
 
-  - [ ] 6.3 Implement Rocket application state, health, and WebSocket adapters
+  - [x] 6.3 Implement Rocket application state, health, and WebSocket adapters
     - Register thread-safe managed state, `/healthz`, frame limits, connection identities, direction-aware codec handling, correlated errors, broadcasts, lag resynchronization, and origin-compatible upgrade routes.
     - Keep transport adapters from mutating sessions directly.
     - _Requirements: 2.2, 4.5, 4.6, 4.7, 5.10, 14.3, 18.2, 18.3_
 
-  - [ ] 6.4 Implement expiration and graceful-shutdown supervision
+  - [x] 6.4 Implement expiration and graceful-shutdown supervision
     - Track session, reconnect, game, transfer, and rate-limit deadlines with an injected clock.
     - Stop admission, broadcast `server.shutdown`, bound task completion, and execute idempotent session cleanup.
     - _Requirements: 5.9, 5.10, 15.2, 15.6_
 
-  - [ ] 6.5 Implement structured diagnostics and redaction
+  - [x] 6.5 Implement structured diagnostics and redaction
     - Emit bounded lifecycle, connection, event-family, realm, and error metadata while excluding PINs, reconnect credentials, upload tokens, file bytes, and complete chat bodies.
     - _Requirements: 15.3, 15.4, 15.5_
 
