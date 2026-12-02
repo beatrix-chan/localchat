@@ -303,6 +303,16 @@ pub enum LimitedOperation {
 }
 
 impl LimitedOperation {
+    /// Every operation class in declaration order.
+    pub const ALL: [Self; 6] = [
+        Self::PinAttempt,
+        Self::Join,
+        Self::Message,
+        Self::WebSocketConnection,
+        Self::Upload,
+        Self::NameChange,
+    ];
+
     /// Returns a stable diagnostic label.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -447,7 +457,7 @@ impl GameError {
     }
 }
 
-/// An optional server capability.
+/// A server capability that a request can find disabled or unsupported.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Capability {
     /// Consent-based file transfer.
@@ -456,6 +466,8 @@ pub enum Capability {
     LanDiscovery,
     /// Public hosted session creation.
     PublicSessionCreation,
+    /// Turn-based games such as tic-tac-toe.
+    Games,
 }
 
 impl Capability {
@@ -466,6 +478,7 @@ impl Capability {
             Self::FileTransfer => "file_transfer",
             Self::LanDiscovery => "lan_discovery",
             Self::PublicSessionCreation => "public_session_creation",
+            Self::Games => "games",
         }
     }
 }

@@ -64,28 +64,28 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Cover exact validation errors, generated leading zeroes, all event wire names, direction rejection, and safe error serialization.
     - _Requirements: 3.1, 3.7, 4.8, 17.1, 17.5_
 
-- [ ] 3. Implement Core session, presence, chat, authority, and limits
-  - [ ] 3.1 Implement independent rate-limit primitives and policies
+- [x] 3. Implement Core session, presence, chat, authority, and limits
+  - [x] 3.1 Implement independent rate-limit primitives and policies
     - Define operation classes, scope keys, token or window policies, deterministic state transitions, expiry, and typed limit decisions.
     - Keep budgets independent for PIN attempts, joins, messages, WebSocket connections, uploads, and display-name changes.
     - _Requirements: 2.1, 14.1, 14.3, 14.4_
 
-  - [ ] 3.2 Implement session creation, pending joins, host controls, and lifecycle
+  - [x] 3.2 Implement session creation, pending joins, host controls, and lifecycle
     - Implement secure session ID, PIN, and host participant creation; host-approved pending joins; capacity enforcement; leave, close, expiry, and declarative cleanup plans.
     - Keep all session-owned state in memory and make closing sessions reject new operations.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.11_
 
-  - [ ] 3.3 Implement canonical presence and reconnect transitions
+  - [x] 3.3 Implement canonical presence and reconnect transitions
     - Model connected, grace-period, and removed participants plus pending requests.
     - Issue opaque realm/session/participant-bound reconnect credentials and enforce before-deadline restoration, after-deadline new identity, and optional role/name restoration policy.
     - _Requirements: 6.1, 6.2, 6.5, 6.6, 6.7, 6.8_
 
-  - [ ] 3.4 Implement bounded canonical chat
+  - [x] 3.4 Implement bounded canonical chat
     - Validate membership, byte length, and message rate; assign server IDs, timestamps, and monotonic sequence values; retain the configured suffix; emit history and broadcasts.
     - Ensure invalid submissions have no allocation, history, or broadcast effect.
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-  - [ ] 3.5 Implement the authoritative command dispatcher
+  - [x] 3.5 Implement the authoritative command dispatcher
     - Build trusted command context handling and validate realm, credentialed identity, limits, fields, and authorization before atomic domain transitions.
     - Ignore client-supplied canonical role, ownership, identity, and turn claims in favor of session state.
     - _Requirements: 1.5, 1.6, 2.6, 3.9, 3.11, 14.5_
