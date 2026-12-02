@@ -8,6 +8,7 @@
 
 use crate::identity::NameError;
 use crate::protocol::error::{ErrorCode, ErrorField, ErrorPayload};
+use crate::transfer::FileRequestError;
 use crate::{RandomError, RequestId};
 use std::fmt;
 use std::time::Duration;
@@ -21,6 +22,9 @@ const CHAT_CONTENT_FIELD: ErrorField = ErrorField::from_static("content");
 const GAME_CELL_FIELD: ErrorField = ErrorField::from_static("cell");
 const GAME_INVITEE_FIELD: ErrorField = ErrorField::from_static("invitee_id");
 const GAME_INVITATION_FIELD: ErrorField = ErrorField::from_static("invitation_id");
+const TRANSFER_RECEIVER_FIELD: ErrorField = ErrorField::from_static("receiver_id");
+const TRANSFER_FILE_NAME_FIELD: ErrorField = ErrorField::from_static("file_name");
+const TRANSFER_CONTENT_TYPE_FIELD: ErrorField = ErrorField::from_static("content_type");
 
 /// Every typed failure a LocalChat server or client can report.
 #[derive(Debug, Error)]
@@ -87,11 +91,11 @@ impl DomainError {
             Self::Identity(error) => error.field(),
             Self::Chat(error) => Some(error.field()),
             Self::Game(error) => error.field(),
+            Self::Transfer(error) => error.field(),
             Self::Isolation(_)
             | Self::Session(_)
             | Self::Limit(_)
             | Self::FeatureUnavailable(_)
-            | Self::Transfer(_)
             | Self::Configuration(_)
             | Self::Internal(_) => None,
         }
@@ -132,6 +136,27 @@ impl From<NameError> for DomainError {
                 Self::Identity(IdentityError::InvalidDisplayName)
             }
             NameError::RandomSource(source) => Self::from(source),
+        }
+    }
+}
+
+impl From<FileRequestError> for DomainError {
+    /// Maps `file.request` rejections to existing protocol codes. The
+    /// detailed reason stays local.
+    fn from(error: FileRequestError) -> Self {
+        let malformed =
+            |field| Self::Protocol(ProtocolError::MalformedMessage { field: Some(field) });
+        match error {
+            FileRequestError::TooManyTransfers | FileRequestError::FileTooLarge => {
+                Self::Limit(LimitError::UploadLimitExceeded { retry_after: None })
+            }
+            FileRequestError::EmptyFileName | FileRequestError::FileNameTooLong => {
+                malformed(TRANSFER_FILE_NAME_FIELD)
+            }
+            FileRequestError::InvalidContentType => malformed(TRANSFER_CONTENT_TYPE_FIELD),
+            FileRequestError::ReceiverUnavailable => {
+                Self::Transfer(TransferError::ReceiverUnavailable)
+            }
         }
     }
 }
@@ -537,6 +562,11 @@ pub enum TransferError {
     /// The transfer does not exist or is not visible to the requester.
     #[error("transfer is unavailable")]
     Unavailable,
+    /// The requested receiver is the sender or is not a connected
+    /// participant of the sender's session. Reported as
+    /// `TRANSFER_UNAVAILABLE`.
+    #[error("transfer receiver is unavailable")]
+    ReceiverUnavailable,
     /// The requester is not a party authorized for this transfer operation.
     #[error("participant is not authorized for this transfer")]
     NotAuthorized,
@@ -565,7 +595,7 @@ impl TransferError {
     #[must_use]
     pub const fn code(&self) -> ErrorCode {
         match self {
-            Self::Unavailable => ErrorCode::TransferUnavailable,
+            Self::Unavailable | Self::ReceiverUnavailable => ErrorCode::TransferUnavailable,
             Self::NotAuthorized => ErrorCode::TransferNotAuthorized,
             Self::TokenInvalid => ErrorCode::TokenInvalid,
             Self::TokenExpired => ErrorCode::TokenExpired,
@@ -573,6 +603,20 @@ impl TransferError {
             Self::SizeMismatch => ErrorCode::SizeMismatch,
             Self::HashMismatch => ErrorCode::HashMismatch,
             Self::Expired => ErrorCode::TransferExpired,
+        }
+    }
+
+    fn field(&self) -> Option<ErrorField> {
+        match self {
+            Self::ReceiverUnavailable => Some(TRANSFER_RECEIVER_FIELD),
+            Self::Unavailable
+            | Self::NotAuthorized
+            | Self::TokenInvalid
+            | Self::TokenExpired
+            | Self::TokenUsed
+            | Self::SizeMismatch
+            | Self::HashMismatch
+            | Self::Expired => None,
         }
     }
 }

@@ -8,7 +8,7 @@ use crate::protocol::chat::{ChatCommand, ChatSend};
 use crate::protocol::game::{GameCommand, GameInvite, GameLeave, GameMove, InvitationReference};
 use crate::protocol::identity::{IdentityCommand, IdentityCurrent, IdentityEvent, IdentitySet};
 use crate::protocol::session::{
-    JoinDecision, SessionCapabilities, SessionCommand, SessionCreate, SessionJoin, SessionReconnect,
+    JoinDecision, SessionCommand, SessionCreate, SessionJoin, SessionReconnect,
 };
 use crate::protocol::{ClientEnvelope, ClientEvent, ErrorField, ServerEvent};
 use crate::rate_limit::{RateLimiters, RateScope};
@@ -18,9 +18,9 @@ use crate::session::{
     SessionPolicy,
 };
 use crate::{
-    Capability, DomainError, FeatureUnavailable, IdentityError, IsolationError, LimitedOperation,
-    ParticipantId, ProtocolError, RandomSource, Realm, RequestId, SessionError, SessionId,
-    Timestamp, UnavailableReason,
+    CapabilitySet, DomainError, IdentityError, IsolationError, LimitedOperation, ParticipantId,
+    ProtocolError, RandomSource, Realm, RequestId, SessionError, SessionId, Timestamp,
+    TransferError, UnavailableReason,
 };
 
 const REQUEST_ID_FIELD: ErrorField = ErrorField::from_static("request_id");
@@ -51,6 +51,7 @@ pub struct CommandPolicies {
 pub struct CommandDispatcher {
     realm: Realm,
     policies: CommandPolicies,
+    capabilities: CapabilitySet,
 }
 
 /// The inputs every command handler shares.
@@ -90,10 +91,15 @@ impl Command<'_> {
 }
 
 impl CommandDispatcher {
-    /// Creates the authority for `realm`.
+    /// Creates the authority for `realm` with the server's fixed optional
+    /// `capabilities`.
     #[must_use]
-    pub const fn new(realm: Realm, policies: CommandPolicies) -> Self {
-        Self { realm, policies }
+    pub const fn new(realm: Realm, policies: CommandPolicies, capabilities: CapabilitySet) -> Self {
+        Self {
+            realm,
+            policies,
+            capabilities,
+        }
     }
 
     /// Returns the realm this authority serves.
@@ -106,6 +112,13 @@ impl CommandDispatcher {
     #[must_use]
     pub const fn policies(&self) -> &CommandPolicies {
         &self.policies
+    }
+
+    /// Returns the optional capabilities this authority serves. New sessions
+    /// advertise them in their snapshots.
+    #[must_use]
+    pub const fn capabilities(&self) -> CapabilitySet {
+        self.capabilities
     }
 
     /// Validates and applies one decoded command.
@@ -180,10 +193,29 @@ impl CommandDispatcher {
             ClientEvent::Game(GameCommand::Leave(leave)) => {
                 self.leave_game(store, &command, &leave)
             }
-            // File transfer has no enabled implementation, so every transfer
-            // command is unavailable and no transfer state is ever created.
-            ClientEvent::Transfer(_) => Err(unavailable(Capability::FileTransfer)),
+            ClientEvent::Transfer(_) => self.transfer(store, &command),
         }
+    }
+
+    /// Transfer commands: `file.request`, `file.accept`, `file.reject`, and
+    /// `file.cancel`.
+    ///
+    /// With file transfer disabled, every transfer command fails with
+    /// `FEATURE_UNAVAILABLE` before the connection binding or session is
+    /// examined. Core has no enabled consent and upload state machine yet,
+    /// so with file transfer enabled an admitted participant's transfer
+    /// command fails with `TRANSFER_UNAVAILABLE` after the usual identity
+    /// and session checks. Neither path creates transfer state.
+    fn transfer<S: SessionStore>(
+        &self,
+        store: &S,
+        command: &Command<'_>,
+    ) -> Result<Transition, DomainError> {
+        self.capabilities.require_file_transfer()?;
+        self.as_participant(store, command, |_, _| {
+            Err::<Transition, DomainError>(TransferError::Unavailable.into())
+        })
+        .map(|(_, transition)| transition)
     }
 
     /// `identity.get`: answers with the sender's canonical identity.
@@ -255,11 +287,9 @@ impl CommandDispatcher {
             &command.context.peer_scope,
             command.context.received_at,
         )?;
-        // File transfer has no enabled implementation, so sessions never
-        // advertise it.
         let request = prepare_create(
             self.realm,
-            SessionCapabilities::default(),
+            self.capabilities.session_capabilities(),
             create,
             command.context.connection_id.clone(),
             &self.policies.names,
@@ -692,8 +722,4 @@ fn atomically<R>(
         *session = before;
     }
     result
-}
-
-fn unavailable(capability: Capability) -> DomainError {
-    FeatureUnavailable { capability }.into()
 }
