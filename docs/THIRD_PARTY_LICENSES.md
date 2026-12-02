@@ -62,3 +62,19 @@ The legal scan found these notices beyond the common MIT and Apache-2.0 choices:
 The project should ship a generated or maintained third-party notices file when
 it distributes binaries. This inventory records the action but does not copy the
 full upstream license texts.
+
+## Branch scan record
+
+Reviewed `origin/main..task-7/checkpoint` at commit
+`028366dcd41f471e315f104ec9944d061134855a` on 2026-12-02. The range changes
+README and documentation files only. It adds no `Cargo.toml` or `Cargo.lock`
+entries, registry packages, source files, or bundled third-party assets. The
+locked-package inventory above therefore remains complete and unchanged.
+
+The changed files contain public links to Rust, Zola, Render, GitHub-hosted
+images, and LocalSend. These links do not redistribute source code or assets.
+No copied or adapted public source was found. The existing LocalSend wording
+records general inspiration and project independence; no LocalSend code,
+protocol text, documentation text, diagrams, assets, or branding was added in
+this range. Any future LocalSend reuse still requires the project declaration
+files and license review before merging.

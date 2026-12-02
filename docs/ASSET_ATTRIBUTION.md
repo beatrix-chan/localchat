@@ -48,3 +48,11 @@ redistribution or adaptation must:
 Keep any required notices with the asset or its associated documentation. The
 license does not remove trademark, privacy, publicity, or other rights that may
 apply to an asset.
+
+## Branch scan record
+
+Reviewed `origin/main..task-7/checkpoint` at commit
+`028366dcd41f471e315f104ec9944d061134855a` on 2026-12-02. The range adds no
+asset files and changes no asset bytes. The seven web asset records, the owner
+confirmation, the CC BY-SA 4.0 choice, and the statement that no external
+source URL is claimed remain accurate.
