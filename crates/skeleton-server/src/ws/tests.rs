@@ -162,7 +162,7 @@ impl Fixture {
     fn local() -> Result<Self, Box<dyn Error>> {
         Ok(Self::new(
             config(Realm::LocalNetwork, &[])?,
-            RegistryOptions::default(),
+            RegistryOptions::for_tests(),
         ))
     }
 
@@ -283,7 +283,7 @@ fn frame_limits_follow_the_configured_message_limit() -> TestResult {
         // The codec enforces the same limit, so a message the socket
         // accepts is never refused for size by the decoder, and the other
         // way round.
-        let fixture = Fixture::new(config, RegistryOptions::default());
+        let fixture = Fixture::new(config, RegistryOptions::for_tests());
         assert_eq!(fixture.service.codec().max_frame_bytes(), max);
         let mut connection = fixture.connect(1)?;
         let oversized = vec![b' '; max.get() + 1];
@@ -552,7 +552,10 @@ fn session_routes_accept_only_their_own_session() -> TestResult {
 
 #[test]
 fn lagging_connections_resynchronize_with_canonical_state() -> TestResult {
-    let mut fixture = Fixture::new(config(Realm::LocalNetwork, &[])?, RegistryOptions::new(8)?);
+    let mut fixture = Fixture::new(
+        config(Realm::LocalNetwork, &[])?,
+        RegistryOptions::new(8, RegistryOptions::for_tests().max_sessions())?,
+    );
     let mut host = fixture.connect(1)?;
     let mut guest = fixture.connect(2)?;
     let hosted = fixture.create(&mut host)?;
@@ -744,7 +747,7 @@ fn hosted_session_creation_requires_public_session_creation() -> TestResult {
         display_name: RequestedDisplayName::new(HOST_NAME),
     });
 
-    let mut closed = Fixture::new(config(Realm::HostedWeb, &[])?, RegistryOptions::default());
+    let mut closed = Fixture::new(config(Realm::HostedWeb, &[])?, RegistryOptions::for_tests());
     let mut connection = closed.connect(1)?;
     let (request_id, outbound) = closed.send(&mut connection, create.clone())?;
     let error = only_error(&outbound)?;
@@ -753,7 +756,7 @@ fn hosted_session_creation_requires_public_session_creation() -> TestResult {
     assert!(closed.service.registry().is_empty());
 
     let enabled = config(Realm::HostedWeb, &[(keys::PUBLIC_SESSIONS_ENABLED, "true")])?;
-    let mut open = Fixture::new(enabled, RegistryOptions::default());
+    let mut open = Fixture::new(enabled, RegistryOptions::for_tests());
     let mut connection = open.connect(1)?;
     let (_, outbound) = open.send(&mut connection, create)?;
     find(&outbound, EventType::SessionCreated)?;

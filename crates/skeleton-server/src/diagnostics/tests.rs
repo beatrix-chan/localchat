@@ -223,7 +223,7 @@ impl Fixture {
     fn local() -> Result<Self, Box<dyn Error>> {
         Ok(Self::new(
             config(&[])?,
-            RegistryOptions::default(),
+            RegistryOptions::for_tests(),
             Arc::new(DeterministicClock::new(NOW)),
         ))
     }
@@ -435,7 +435,7 @@ fn rejections_record_error_codes_without_client_text() -> TestResult {
     let (run, output) = capture(|| -> Result<_, Box<dyn Error>> {
         let mut fixture = Fixture::new(
             config(&[(keys::MAX_PIN_ATTEMPTS, "1")])?,
-            RegistryOptions::default(),
+            RegistryOptions::for_tests(),
             Arc::new(DeterministicClock::new(NOW)),
         );
         let mut host = fixture.connect(1)?;
@@ -553,7 +553,7 @@ fn lagging_connections_record_skipped_counts_without_chat_bodies() -> TestResult
     let (run, output) = capture(|| -> Result<_, Box<dyn Error>> {
         let mut fixture = Fixture::new(
             config(&[])?,
-            RegistryOptions::new(8)?,
+            RegistryOptions::new(8, RegistryOptions::for_tests().max_sessions())?,
             Arc::new(DeterministicClock::new(NOW)),
         );
         let mut host = fixture.connect(1)?;
@@ -647,7 +647,7 @@ async fn shutdown_records_its_phases_and_closed_sessions() -> TestResult {
 fn sweeps_record_expired_sessions() -> TestResult {
     let clock = Arc::new(WallClock(Mutex::new(NOW)));
     let (run, output) = capture(|| -> Result<_, Box<dyn Error>> {
-        let mut fixture = Fixture::new(config(&[])?, RegistryOptions::default(), clock.clone());
+        let mut fixture = Fixture::new(config(&[])?, RegistryOptions::for_tests(), clock.clone());
         let mut host = fixture.connect(1)?;
         let hosted = fixture.create(&mut host)?;
         let supervisor = Supervisor::new(fixture.service.clone());

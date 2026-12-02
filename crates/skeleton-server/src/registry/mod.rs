@@ -103,9 +103,10 @@ use skeleton_core::{
 };
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::sync::{Arc, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-/// The per-session broadcast capacity used by [`RegistryOptions::default`].
+/// The per-session broadcast capacity used by [`RegistryOptions::with_default_broadcast`].
 ///
 /// A subscriber that falls more than this many updates behind must
 /// resynchronize.
@@ -122,16 +123,28 @@ const BROADCAST_CAPACITY_FORM: &str = "an integer from 1 through 65536";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RegistryOptions {
     broadcast_capacity: usize,
+    max_sessions: NonZeroUsize,
 }
 
 impl RegistryOptions {
-    /// Validates the per-session broadcast capacity.
+    /// Validates the per-session broadcast capacity and sets the most
+    /// sessions the registry stores at once.
+    ///
+    /// There is deliberately no cap-free or default-capped constructor, so a
+    /// registry always has a cap chosen by its caller. Production takes it
+    /// from [`SecurityLimits::max_sessions`](crate::config::SecurityLimits::max_sessions).
     ///
     /// Tokio rounds the capacity up to the next power of two, and lag is
     /// detected against that rounded size.
-    pub fn new(broadcast_capacity: usize) -> Result<Self, ConfigurationError> {
+    pub fn new(
+        broadcast_capacity: usize,
+        max_sessions: NonZeroUsize,
+    ) -> Result<Self, ConfigurationError> {
         if (1..=MAX_BROADCAST_CAPACITY).contains(&broadcast_capacity) {
-            Ok(Self { broadcast_capacity })
+            Ok(Self {
+                broadcast_capacity,
+                max_sessions,
+            })
         } else {
             Err(ConfigurationError::Invalid {
                 field: BROADCAST_CAPACITY_FIELD,
@@ -140,18 +153,32 @@ impl RegistryOptions {
         }
     }
 
+    /// Uses [`DEFAULT_BROADCAST_CAPACITY`] and the given session cap.
+    #[must_use]
+    pub const fn with_default_broadcast(max_sessions: NonZeroUsize) -> Self {
+        Self {
+            broadcast_capacity: DEFAULT_BROADCAST_CAPACITY,
+            max_sessions,
+        }
+    }
+    /// Test options: the default broadcast capacity and a roomy session cap.
+    #[cfg(test)]
+    pub(crate) const fn for_tests() -> Self {
+        let max_sessions = match NonZeroUsize::new(64) {
+            Some(max_sessions) => max_sessions,
+            None => NonZeroUsize::MIN,
+        };
+        Self::with_default_broadcast(max_sessions)
+    }
     /// Returns the per-session broadcast capacity.
     #[must_use]
     pub const fn broadcast_capacity(&self) -> usize {
         self.broadcast_capacity
     }
-}
-
-impl Default for RegistryOptions {
-    fn default() -> Self {
-        Self {
-            broadcast_capacity: DEFAULT_BROADCAST_CAPACITY,
-        }
+    /// Returns the most sessions the registry stores at once.
+    #[must_use]
+    pub const fn max_sessions(&self) -> NonZeroUsize {
+        self.max_sessions
     }
 }
 

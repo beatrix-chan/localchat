@@ -29,6 +29,8 @@ pub const RESTORE_ROLE_AND_NAME: &str = "LOCALCHAT_RESTORE_ROLE_AND_NAME";
 
 /// The most admitted participants per session, including the host.
 pub const MAX_PARTICIPANTS: &str = "LOCALCHAT_MAX_PARTICIPANTS";
+/// The most sessions the server holds at once.
+pub const MAX_SESSIONS: &str = "LOCALCHAT_MAX_SESSIONS";
 /// The most join requests awaiting the host per session.
 pub const MAX_PENDING_JOINS: &str = "LOCALCHAT_MAX_PENDING_JOINS";
 /// The longest accepted display name, in bytes.
@@ -111,6 +113,7 @@ pub const ALL: &[&str] = &[
     TRANSFER_DIR,
     RESTORE_ROLE_AND_NAME,
     MAX_PARTICIPANTS,
+    MAX_SESSIONS,
     MAX_PENDING_JOINS,
     MAX_DISPLAY_NAME_BYTES,
     MAX_MESSAGE_BYTES,

@@ -2,9 +2,10 @@
 //!
 //! Hosted mode values are the hosted limits applied to the Public Demo. Each
 //! hosted capacity, burst, size, and lifetime is at most its local value, and
-//! each hosted refill interval is at least its local value. The one exception
-//! is the rate-limiter scope table, which hosted mode sizes for more distinct
-//! clients.
+//! each hosted refill interval is at least its local value. The exceptions
+//! are the rate-limiter scope table, which hosted mode sizes for more distinct
+//! clients, and the total session cap, which hosted mode sizes for a shared
+//! public service.
 
 use super::keys;
 use super::DeploymentMode;
@@ -80,6 +81,7 @@ const HOUR: u64 = 60 * MINUTE;
 const MIB: u64 = 1024 * 1024;
 
 pub(crate) const MAX_PARTICIPANTS: Setting = Setting::new(keys::MAX_PARTICIPANTS, 16, 8);
+pub(crate) const MAX_SESSIONS: Setting = Setting::new(keys::MAX_SESSIONS, 8, 16);
 pub(crate) const MAX_PENDING_JOINS: Setting = Setting::new(keys::MAX_PENDING_JOINS, 8, 4);
 pub(crate) const MAX_DISPLAY_NAME_BYTES: Setting = Setting::new(
     keys::MAX_DISPLAY_NAME_BYTES,
@@ -145,6 +147,7 @@ pub(crate) const SHUTDOWN_TIMEOUT_SECS: Setting = Setting::new(keys::SHUTDOWN_TI
 #[cfg(test)]
 pub(crate) const ALL: &[Setting] = &[
     MAX_PARTICIPANTS,
+    MAX_SESSIONS,
     MAX_PENDING_JOINS,
     MAX_DISPLAY_NAME_BYTES,
     MAX_MESSAGE_BYTES,

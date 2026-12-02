@@ -292,7 +292,7 @@ This document defines the complete LocalChat project foundation and its two prod
 
 #### Acceptance Criteria
 
-1. THE Configuration SHALL define limits for Participants, message bytes, Chat_History, session creations, PIN attempts, joins, messages, WebSocket connections, name changes, uploads, concurrent transfers, upload duration, and Session lifetime.
+1. THE Configuration SHALL define limits for Participants, message bytes, Chat_History, total active Sessions, session creations, PIN attempts, joins, messages, WebSocket connections, name changes, uploads, concurrent transfers, upload duration, and Session lifetime.
 2. WHEN Configuration is loaded, THE Shared_Server SHALL reject missing or invalid security-limit values with a configuration error before accepting connections.
 3. THE Rate_Limiter SHALL enforce configured limits independently for session creations, PIN attempts, joins, messages, WebSocket connections, uploads, and Display_Name changes.
 4. IF an operation exceeds a configured rate or capacity, THEN THE Server_Authority SHALL reject the operation with a typed limit error.
@@ -376,6 +376,10 @@ This document defines the complete LocalChat project foundation and its two prod
 11. WHEN the Render service restarts, THE LocalChat_Web SHALL restore no Hosted_Web_Sessions, Chat_History, Participant data, Game_State, or uploaded files.
 12. THE Public_Demo SHALL identify hosted communication as ephemeral and separate from Local_Network_Sessions.
 13. THE Public_Demo SHOULD prefer the daisyUI 5 stylesheet and Tailwind CSS 4 browser runtime from jsDelivr, but SHALL permit a simpler CDN integration or plain application CSS when required for reliable loading and compatibility, without adding Node or changing the repository-root Rust and Zola deployment build.
+14. WHERE Hosted_Mode is active and `LOCALCHAT_TRUSTED_PROXY` is enabled, THE Shared_Server SHALL take the client IP address from the rightmost untrusted hop of the `X-Forwarded-For` header supplied by Render's proxy.
+15. IF `LOCALCHAT_TRUSTED_PROXY` is enabled and the `X-Forwarded-For` header is missing or contains no valid untrusted hop, THEN THE Shared_Server SHALL use the socket peer address as the client IP address.
+16. WHERE Local_Mode is active, or `LOCALCHAT_TRUSTED_PROXY` is absent or disabled, THE Shared_Server SHALL use the socket peer address as the client IP address and ignore `X-Forwarded-For` and other forwarding headers.
+17. THE Rate_Limiter SHALL key requester-scoped limits by the client IP address selected under criteria 14 through 16.
 
 ### Requirement 19: Configuration and network defaults
 

@@ -42,7 +42,9 @@ pub use protocol::{
     ServerDecodeOutcome, ServerEnvelope, ServerEvent, MAX_ERROR_FIELD_BYTES,
     MAX_ERROR_MESSAGE_BYTES, MAX_RETRY_AFTER_MS, PROTOCOL_VERSION,
 };
-pub use random::{DeterministicRandomSource, RandomError, RandomSource};
+#[cfg(test)]
+pub use random::DeterministicRandomSource;
+pub use random::{RandomError, RandomSource};
 pub use rate_limit::{
     RateAdmission, RateLimiter, RateLimiters, RatePolicies, RatePolicy, RatePolicyError, RateScope,
 };

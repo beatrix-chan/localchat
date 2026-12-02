@@ -74,8 +74,8 @@ impl ServerOptions {
     #[must_use]
     pub fn new(config: ValidatedConfig) -> Self {
         Self {
+            registry: RegistryOptions::with_default_broadcast(config.limits().max_sessions()),
             config,
-            registry: RegistryOptions::default(),
             clock: Arc::new(SystemClock),
             monotonic: Arc::new(SystemMonotonicClock),
             random: Box::new(OsRandomSource),

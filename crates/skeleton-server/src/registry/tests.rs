@@ -20,6 +20,7 @@ use skeleton_core::{
     Recipient, RequestId, ServerEnvelope, ServerEvent, Session, SessionError, SessionId, Timestamp,
 };
 use std::error::Error;
+use std::num::NonZeroUsize;
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -182,7 +183,7 @@ impl Harness {
     }
 
     fn local() -> Result<Self, Box<dyn Error>> {
-        Self::new(Realm::LocalNetwork, RegistryOptions::default())
+        Self::new(Realm::LocalNetwork, RegistryOptions::for_tests())
     }
 
     fn realm(&self) -> Realm {
@@ -331,15 +332,19 @@ fn assert_increasing(updates: &[ConnectionUpdate]) {
 #[test]
 fn options_bound_the_broadcast_capacity() {
     assert_eq!(
-        RegistryOptions::default().broadcast_capacity(),
+        RegistryOptions::for_tests().broadcast_capacity(),
         DEFAULT_BROADCAST_CAPACITY
     );
     for invalid in [0, MAX_BROADCAST_CAPACITY + 1] {
-        assert!(RegistryOptions::new(invalid).is_err(), "{invalid}");
+        assert!(
+            RegistryOptions::new(invalid, RegistryOptions::for_tests().max_sessions()).is_err(),
+            "{invalid}"
+        );
     }
     for valid in [1, MAX_BROADCAST_CAPACITY] {
         assert_eq!(
-            RegistryOptions::new(valid).map(|options| options.broadcast_capacity()),
+            RegistryOptions::new(valid, RegistryOptions::for_tests().max_sessions())
+                .map(|options| options.broadcast_capacity()),
             Ok(valid)
         );
     }
@@ -448,7 +453,7 @@ fn commands_publish_bindings_then_correlated_events() -> TestResult {
 fn same_session_transitions_are_atomic_and_strictly_sequenced() -> TestResult {
     const THREADS: u64 = 8;
     const ROUNDS: u64 = 25;
-    let options = RegistryOptions::new(1024)?;
+    let options = RegistryOptions::new(1024, RegistryOptions::for_tests().max_sessions())?;
     let mut harness = Harness::new(Realm::LocalNetwork, options)?;
     let mut host = Client::new(1)?;
     let hosted = harness.create(&mut host)?;
@@ -595,7 +600,10 @@ fn transitions_on_different_sessions_do_not_wait_for_each_other() -> TestResult 
 
 #[test]
 fn lagging_subscribers_are_detected_and_resynchronize() -> TestResult {
-    let mut harness = Harness::new(Realm::LocalNetwork, RegistryOptions::new(4)?)?;
+    let mut harness = Harness::new(
+        Realm::LocalNetwork,
+        RegistryOptions::new(4, RegistryOptions::for_tests().max_sessions())?,
+    )?;
     let mut host = Client::new(1)?;
     let create = SessionCommand::Create(SessionCreate {
         realm: harness.realm(),
@@ -703,7 +711,7 @@ fn resync_reports_pending_and_detached_connections() -> TestResult {
 #[test]
 fn realm_mismatch_is_indistinguishable_from_an_unknown_session() -> TestResult {
     let mut local = Harness::local()?;
-    let mut hosted = Harness::new(Realm::HostedWeb, RegistryOptions::default())?;
+    let mut hosted = Harness::new(Realm::HostedWeb, RegistryOptions::for_tests())?;
     let mut host = Client::new(1)?;
     let session = local.create(&mut host)?;
     let id = &session.session_id;
@@ -930,6 +938,175 @@ fn expiry_and_shutdown_through_apply_follow_the_close_plan() -> TestResult {
     Ok(())
 }
 
+fn capped_harness(max_sessions: usize) -> Result<Harness, Box<dyn Error>> {
+    let cap = NonZeroUsize::new(max_sessions).ok_or("cap must be positive")?;
+    Harness::new(
+        Realm::LocalNetwork,
+        RegistryOptions::new(DEFAULT_BROADCAST_CAPACITY, cap)?,
+    )
+}
+
+fn create_command(realm: Realm) -> ClientEvent {
+    SessionCommand::Create(SessionCreate {
+        realm,
+        display_name: RequestedDisplayName::new(HOST_NAME),
+    })
+    .into()
+}
+
+#[test]
+fn options_carry_the_session_cap() -> TestResult {
+    let cap = NonZeroUsize::new(3).ok_or("cap")?;
+    assert_eq!(
+        RegistryOptions::new(1, cap)?.max_sessions(),
+        cap,
+        "explicit cap"
+    );
+    assert_eq!(
+        RegistryOptions::with_default_broadcast(cap).max_sessions(),
+        cap
+    );
+    assert_eq!(capped_harness(3)?.registry.options().max_sessions(), cap);
+    Ok(())
+}
+
+#[test]
+fn creating_sessions_up_to_the_cap_works() -> TestResult {
+    let mut harness = capped_harness(2)?;
+    for n in 1..=2 {
+        let mut host = Client::new(n)?;
+        harness.create(&mut host)?;
+        assert!(host.subscription.is_some());
+    }
+    assert_eq!(harness.registry.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_create_over_the_cap_is_refused_before_anything_is_made() -> TestResult {
+    let mut harness = capped_harness(2)?;
+    let mut first = Client::new(1)?;
+    let mut second = Client::new(2)?;
+    harness.create(&mut first)?;
+    harness.create(&mut second)?;
+    let ids_before = harness.registry.session_ids();
+    let random_before = harness.random.0;
+    let mut refused = Client::new(3)?;
+    let outcome = harness.send(&mut refused, create_command(harness.realm()));
+    assert_eq!(code(outcome), Some(ErrorCode::CapacityExceeded));
+    assert_eq!(harness.registry.len(), 2);
+    assert_eq!(harness.registry.session_ids(), ids_before);
+    // No identifier, PIN, or host credential was drawn.
+    assert_eq!(harness.random.0, random_before);
+    assert!(refused.subscription.is_none());
+    refused.drain()?;
+    assert!(matches!(refused.binding, ConnectionBinding::Unbound));
+    assert!(refused.updates.is_empty());
+    Ok(())
+}
+
+#[test]
+fn ending_a_session_frees_a_slot_for_the_next_create() -> TestResult {
+    let mut harness = capped_harness(2)?;
+    let mut first = Client::new(1)?;
+    let mut second = Client::new(2)?;
+    harness.create(&mut first)?;
+    let kept = harness.create(&mut second)?;
+    let mut blocked = Client::new(3)?;
+    assert_eq!(
+        code(harness.send(&mut blocked, create_command(harness.realm()))),
+        Some(ErrorCode::CapacityExceeded)
+    );
+    // Host close through the dispatcher.
+    assert!(harness.send(&mut first, close())?.removed);
+    let mut third = Client::new(4)?;
+    harness.create(&mut third)?;
+    assert_eq!(harness.registry.len(), 2);
+    // Expiry through `apply`.
+    let realm = harness.realm();
+    assert!(
+        harness
+            .registry
+            .apply(realm, &kept.session_id, |session| session
+                .expire(Timestamp::from_unix_millis(u64::MAX))
+                .into())?
+            .removed
+    );
+    let mut fourth = Client::new(5)?;
+    harness.create(&mut fourth)?;
+    assert_eq!(harness.registry.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn racing_creates_never_exceed_the_cap() -> TestResult {
+    const CAP: usize = 3;
+    const THREADS: u8 = 16;
+    let harness = capped_harness(CAP)?;
+    let registry = &harness.registry;
+    let realm = harness.realm();
+    let outcomes: Vec<Result<bool, String>> = thread::scope(|scope| {
+        let workers: Vec<_> = (1..=THREADS)
+            .map(|n| {
+                scope.spawn(move || -> Result<bool, String> {
+                    let config = ValidatedConfig::from_lookup(realm, &|_| None)
+                        .map_err(|error| error.to_string())?;
+                    let limits = config.limits();
+                    let dispatcher = CommandDispatcher::new(
+                        realm,
+                        limits.command_policies(),
+                        config.capabilities(),
+                    );
+                    let mut limiters =
+                        RateLimiters::new(limits.rate_policies(), limits.rate_limit_scopes());
+                    let seed = u64::from(n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                    let mut random = TestRandom(seed | 1);
+                    let mut ids = TestRandom(seed ^ 0x2545_f491_4f6c_dd1d | 1);
+                    let connection_id = connection(n).map_err(|error| error.to_string())?;
+                    let context = CommandContext {
+                        realm,
+                        connection_id: connection_id.clone(),
+                        binding: ConnectionBinding::Unbound,
+                        peer_scope: RateScope::Connection(connection_id),
+                        received_at: Instant::now(),
+                        now: NOW,
+                    };
+                    let request_id =
+                        RequestId::generate(&mut ids).map_err(|error| error.to_string())?;
+                    let envelope = Envelope::new(None, Some(request_id), create_command(realm))
+                        .map_err(|error| error.to_string())?;
+                    match registry.execute(realm, |store| {
+                        dispatcher.handle(store, &mut limiters, &mut random, &context, envelope)
+                    }) {
+                        Ok(_) => Ok(true),
+                        Err(error) if error.code() == ErrorCode::CapacityExceeded => Ok(false),
+                        Err(error) => Err(error.to_string()),
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|_| Err("worker panicked".to_owned()))
+            })
+            .collect()
+    });
+    let created = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, Ok(true)))
+        .count();
+    let refused = outcomes
+        .iter()
+        .filter(|outcome| matches!(outcome, Ok(false)))
+        .count();
+    assert_eq!(created, CAP, "{outcomes:?}");
+    assert_eq!(refused, usize::from(THREADS) - CAP, "{outcomes:?}");
+    assert_eq!(harness.registry.len(), CAP);
+    Ok(())
+}
 #[tokio::test]
 async fn subscribers_wait_without_blocking_publishers() -> TestResult {
     let mut harness = Harness::local()?;

@@ -55,6 +55,7 @@ fn observed(limits: &SecurityLimits, key: &str) -> Option<u64> {
     let seconds = |value: std::time::Duration| Some(value.as_secs());
     match key {
         keys::MAX_PARTICIPANTS => count(commands.sessions.participant_capacity().get()),
+        keys::MAX_SESSIONS => count(limits.max_sessions().get()),
         keys::MAX_PENDING_JOINS => count(commands.sessions.pending_join_capacity().get()),
         keys::MAX_DISPLAY_NAME_BYTES => count(commands.names.max_bytes()),
         keys::MAX_MESSAGE_BYTES => count(commands.chat.max_message_bytes().get()),
@@ -324,6 +325,37 @@ fn every_limit_override_is_applied_in_both_modes() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn the_session_cap_has_a_default_per_mode_and_rejects_bad_values() -> TestResult {
+    assert_eq!(
+        load(Realm::LocalNetwork, &[])?
+            .limits()
+            .max_sessions()
+            .get(),
+        8
+    );
+    assert_eq!(hosted(&[])?.limits().max_sessions().get(), 16);
+    assert_eq!(
+        hosted(&[(keys::MAX_SESSIONS, "3")])?
+            .limits()
+            .max_sessions()
+            .get(),
+        3
+    );
+    for bad in ["0", "-1", "two", "1.5", " 4"] {
+        let error = hosted(&[(keys::MAX_SESSIONS, bad)]).err();
+        assert_eq!(error.as_ref().map(field), Some(keys::MAX_SESSIONS), "{bad}");
+        assert!(!error.is_some_and(|error| error.to_string().contains(bad.trim())));
+    }
+    let empty = hosted(&[(keys::MAX_SESSIONS, "")]);
+    assert!(matches!(
+        empty,
+        Err(ConfigurationError::MissingSecurityLimit {
+            field: keys::MAX_SESSIONS
+        })
+    ));
+    Ok(())
+}
 #[test]
 fn empty_limits_are_missing_and_zero_or_malformed_limits_are_invalid() {
     for setting in defaults::ALL {
@@ -605,7 +637,9 @@ fn built_in_limits_cover_every_numeric_key_and_hosted_values_are_stricter() {
         let local = setting.default_for(DeploymentMode::Local);
         let hosted = setting.default_for(DeploymentMode::Hosted);
         assert!(local > 0 && hosted > 0, "{key}");
-        if key == keys::RATE_LIMIT_SCOPES {
+        // The scope table and the total session cap are the two settings that
+        // size the whole server, so hosted mode raises them.
+        if key == keys::RATE_LIMIT_SCOPES || key == keys::MAX_SESSIONS {
             continue;
         }
         if key.ends_with("_REFILL_SECS") {

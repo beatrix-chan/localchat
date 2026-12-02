@@ -13,13 +13,17 @@ pub trait RandomSource {
     fn fill_bytes(&mut self, output: &mut [u8]) -> Result<(), RandomError>;
 }
 
-/// A finite deterministic byte stream for tests and simulations.
+/// A finite deterministic byte stream for tests.
+///
+/// Compiled only for Core's own tests, so no production build can select it.
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeterministicRandomSource {
     bytes: Vec<u8>,
     cursor: usize,
 }
 
+#[cfg(test)]
 impl DeterministicRandomSource {
     /// Creates a deterministic source that consumes `bytes` in order.
     #[must_use]
@@ -43,6 +47,7 @@ impl DeterministicRandomSource {
     }
 }
 
+#[cfg(test)]
 impl RandomSource for DeterministicRandomSource {
     fn fill_bytes(&mut self, output: &mut [u8]) -> Result<(), RandomError> {
         let end = self

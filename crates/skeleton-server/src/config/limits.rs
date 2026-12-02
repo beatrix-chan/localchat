@@ -51,6 +51,7 @@ pub struct SecurityLimits {
     commands: CommandPolicies,
     rates: RatePolicies,
     rate_limit_scopes: NonZeroUsize,
+    max_sessions: NonZeroUsize,
     max_frame_bytes: NonZeroUsize,
     transfers: TransferPolicy,
     upload_timeout: Duration,
@@ -78,6 +79,11 @@ impl SecurityLimits {
         self.rate_limit_scopes
     }
 
+    /// Returns the most sessions the server holds at once.
+    #[must_use]
+    pub const fn max_sessions(&self) -> NonZeroUsize {
+        self.max_sessions
+    }
     /// Returns the largest accepted WebSocket message, in bytes.
     #[must_use]
     pub const fn max_frame_bytes(&self) -> NonZeroUsize {
@@ -107,6 +113,7 @@ impl SecurityLimits {
         Ok(Self {
             rates: rate_policies(fields)?,
             rate_limit_scopes: fields.count(defaults::RATE_LIMIT_SCOPES)?,
+            max_sessions: fields.count(defaults::MAX_SESSIONS)?,
             max_frame_bytes: frame_limit(fields, commands.chat.max_message_bytes())?,
             transfers: transfer_policy(fields)?,
             upload_timeout: upload_timeout(fields)?,

@@ -45,6 +45,7 @@
 //! | Key | Local | Hosted |
 //! | --- | --- | --- |
 //! | `LOCALCHAT_MAX_PARTICIPANTS` | 16 | 8 |
+//! | `LOCALCHAT_MAX_SESSIONS` | 8 | 16 |
 //! | `LOCALCHAT_MAX_PENDING_JOINS` | 8 | 4 |
 //! | `LOCALCHAT_MAX_DISPLAY_NAME_BYTES` | 32 | 32 |
 //! | `LOCALCHAT_MAX_MESSAGE_BYTES` | 4096 | 2048 |

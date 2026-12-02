@@ -3,8 +3,8 @@
 use super::entry::{EntryState, Origin, SessionEntry};
 use super::{Committed, RegistryError, SessionRegistry};
 use skeleton_core::{
-    DomainError, InternalError, IsolationError, Pin, RandomError, Session, SessionDirectory,
-    SessionId, SessionStore, Transition,
+    DomainError, InternalError, IsolationError, LimitError, Pin, RandomError, Session,
+    SessionDirectory, SessionId, SessionStore, Transition,
 };
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
@@ -124,6 +124,12 @@ impl<'a> SessionStore for CommandStore<'a> {
         }
         let mut held = self.held.try_borrow_mut().map_err(|_| unavailable())?;
         let mut sessions = self.registry.write_map();
+        // Refuse before `create` draws an identifier, PIN, or credential. The
+        // write lock makes the check atomic with the insertion below. Every
+        // stored entry counts, including one being removed, like Directory.
+        if sessions.len() >= self.registry.options.max_sessions().get() {
+            return Err(LimitError::CapacityExceeded { retry_after: None }.into());
+        }
         let (session, output) = create(&Directory(&sessions))?;
         if session.realm() != self.registry.realm {
             return Err(IsolationError::RealmMismatch.into());
