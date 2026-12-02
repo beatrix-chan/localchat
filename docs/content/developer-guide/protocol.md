@@ -1,0 +1,44 @@
++++
+title = "Protocol"
++++
+
+Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JSON over WebSocket. No server speaks it yet; the codec and types exist.
+
+## Envelope
+
+```json
+{
+  "v": 1,
+  "type": "chat.send",
+  "session": "a1b2c3",
+  "request_id": "req_18",
+  "payload": {}
+}
+```
+
+`session` is always present; its value may be `null` for events that have no session yet. Server broadcasts may omit `request_id`. Unknown event types are not fatal. Unsupported versions are rejected.
+
+## Event names in code
+
+- Identity: `identity.get`, `identity.set`, `identity.current`, `identity.updated`
+- Session: `session.create`, `session.created`, `session.join`, `session.joined`, `session.join_request`, `session.join_pending`, `session.join_approve`, `session.join_reject`, `session.reconnect`, `session.snapshot`, `session.leave`, `session.close`, `session.closed`, `session.expired`
+- Presence: `presence.update`, `participant.joined`, `participant.left`
+- Chat: `chat.send`, `chat.sent`, `chat.history`, `chat.deleted`
+- Game: `game.invite`, `game.invited`, `game.accept`, `game.decline`, `game.declined`, `game.invite_expired`, `game.move`, `game.state`, `game.leave`, `game.finished`
+- Transfer: `file.request`, `file.request_received`, `file.requested`, `file.accept`, `file.reject`, `file.cancel`, `file.authorized`, `file.ready`, `file.progress`, `file.complete`, `file.failed`, `file.expired`
+- System: `system.error`, `server.shutdown`
+
+Which direction each event travels, and its exact payload fields, are defined in `protocol/catalog.rs` and the per-family files. Check the code before relying on a payload shape.
+
+## Error codes
+
+`MALFORMED_MESSAGE`, `UNSUPPORTED_VERSION`, `WRONG_DIRECTION`, `MESSAGE_TOO_LARGE`, `REALM_MISMATCH`, `CROSS_SERVER_FORBIDDEN`, `INVALID_DISPLAY_NAME`, `NAME_CHANGE_LIMITED`, `INVALID_RECONNECT_STATE`, `SESSION_UNAVAILABLE`, `JOIN_REJECTED`, `SESSION_FULL`, `HOST_REQUIRED`, `SESSION_CLOSED`, `RATE_LIMITED`, `CAPACITY_EXCEEDED`, `UPLOAD_LIMIT_EXCEEDED`, `EMPTY_MESSAGE`, `MESSAGE_TOO_LONG`, `INACTIVE_GAME`, `CELL_OCCUPIED`, `CELL_OUT_OF_RANGE`, `NOT_A_PLAYER`, `NOT_YOUR_TURN`, `INVITEE_UNAVAILABLE`, `FEATURE_UNAVAILABLE`, `TRANSFER_UNAVAILABLE`, `TRANSFER_NOT_AUTHORIZED`, `TOKEN_INVALID`, `TOKEN_EXPIRED`, `TOKEN_USED`, `SIZE_MISMATCH`, `HASH_MISMATCH`, `TRANSFER_EXPIRED`, `INVALID_CONFIG`, `MISSING_SECURITY_LIMIT`, `TEMPORARY_STORAGE_FAILURE`, `BROADCAST_LAGGED`, `SHUTDOWN_TIMEOUT`, `INTERNAL_ERROR`.
+
+## Example
+
+```json
+{ "v": 1, "type": "game.move", "session": "a1b2c3", "request_id": "req_20",
+  "payload": { "game_id": "g_1", "cell": 4 } }
+```
+
+This example follows the steering sketch; the exact `game.move` payload is in `protocol/game.rs`.
