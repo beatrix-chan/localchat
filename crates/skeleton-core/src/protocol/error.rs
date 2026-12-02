@@ -122,6 +122,8 @@ define_error_codes! {
         "Only the two players can make moves in this game.";
     NotYourTurn => "NOT_YOUR_TURN",
         "It is not your turn.";
+    InviteeUnavailable => "INVITEE_UNAVAILABLE",
+        "That participant cannot be invited right now.";
     FeatureUnavailable => "FEATURE_UNAVAILABLE",
         "This feature is not available on this server.";
     TransferUnavailable => "TRANSFER_UNAVAILABLE",
@@ -454,7 +456,7 @@ mod tests {
 
     const REQUEST: &str = "req_000102030405060708090a0b0c0d0e0f";
 
-    const WIRE_NAMES: [(ErrorCode, &str); 39] = [
+    const WIRE_NAMES: [(ErrorCode, &str); 40] = [
         (ErrorCode::MalformedMessage, "MALFORMED_MESSAGE"),
         (ErrorCode::UnsupportedVersion, "UNSUPPORTED_VERSION"),
         (ErrorCode::WrongDirection, "WRONG_DIRECTION"),
@@ -479,6 +481,7 @@ mod tests {
         (ErrorCode::CellOutOfRange, "CELL_OUT_OF_RANGE"),
         (ErrorCode::NotAPlayer, "NOT_A_PLAYER"),
         (ErrorCode::NotYourTurn, "NOT_YOUR_TURN"),
+        (ErrorCode::InviteeUnavailable, "INVITEE_UNAVAILABLE"),
         (ErrorCode::FeatureUnavailable, "FEATURE_UNAVAILABLE"),
         (ErrorCode::TransferUnavailable, "TRANSFER_UNAVAILABLE"),
         (ErrorCode::TransferNotAuthorized, "TRANSFER_NOT_AUTHORIZED"),

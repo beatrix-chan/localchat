@@ -19,6 +19,8 @@ pub type ErrorCause = Box<dyn std::error::Error + Send + Sync + 'static>;
 const DISPLAY_NAME_FIELD: ErrorField = ErrorField::from_static("display_name");
 const CHAT_CONTENT_FIELD: ErrorField = ErrorField::from_static("content");
 const GAME_CELL_FIELD: ErrorField = ErrorField::from_static("cell");
+const GAME_INVITEE_FIELD: ErrorField = ErrorField::from_static("invitee_id");
+const GAME_INVITATION_FIELD: ErrorField = ErrorField::from_static("invitation_id");
 
 /// Every typed failure a LocalChat server or client can report.
 #[derive(Debug, Error)]
@@ -416,10 +418,13 @@ impl ChatError {
     }
 }
 
-/// Game move and lifecycle failures, listed in validation precedence order.
+/// Game move, invitation, and lifecycle failures.
+///
+/// The move failures, from [`GameError::InactiveGame`] through
+/// [`GameError::NotYourTurn`], are listed in validation precedence order.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum GameError {
-    /// The game has concluded or does not exist.
+    /// The game does not exist, has concluded, or is past its deadline.
     #[error("game is not active")]
     InactiveGame,
     /// The selected cell is already occupied.
@@ -434,6 +439,16 @@ pub enum GameError {
     /// The participant does not own the current turn.
     #[error("participant does not own the current turn")]
     NotYourTurn,
+    /// The invited participant is the inviter, is not a connected
+    /// participant of the session, or already shares a pending invitation or
+    /// an active game with the inviter.
+    #[error("participant cannot be invited")]
+    InviteeUnavailable,
+    /// The invitation does not exist, has expired or been answered, or is
+    /// addressed to another participant. Reported as `INACTIVE_GAME`, so the
+    /// answer does not reveal which.
+    #[error("invitation is unavailable")]
+    InvitationUnavailable,
 }
 
 impl GameError {
@@ -441,17 +456,20 @@ impl GameError {
     #[must_use]
     pub const fn code(&self) -> ErrorCode {
         match self {
-            Self::InactiveGame => ErrorCode::InactiveGame,
+            Self::InactiveGame | Self::InvitationUnavailable => ErrorCode::InactiveGame,
             Self::CellOccupied => ErrorCode::CellOccupied,
             Self::CellOutOfRange => ErrorCode::CellOutOfRange,
             Self::NotAPlayer => ErrorCode::NotAPlayer,
             Self::NotYourTurn => ErrorCode::NotYourTurn,
+            Self::InviteeUnavailable => ErrorCode::InviteeUnavailable,
         }
     }
 
     fn field(&self) -> Option<ErrorField> {
         match self {
             Self::CellOccupied | Self::CellOutOfRange => Some(GAME_CELL_FIELD),
+            Self::InviteeUnavailable => Some(GAME_INVITEE_FIELD),
+            Self::InvitationUnavailable => Some(GAME_INVITATION_FIELD),
             Self::InactiveGame | Self::NotAPlayer | Self::NotYourTurn => None,
         }
     }
@@ -683,6 +701,7 @@ mod tests {
             GameError::CellOutOfRange.into(),
             GameError::NotAPlayer.into(),
             GameError::NotYourTurn.into(),
+            GameError::InviteeUnavailable.into(),
             FeatureUnavailable {
                 capability: Capability::FileTransfer,
             }
@@ -792,6 +811,18 @@ mod tests {
                 GameError::CellOutOfRange.into(),
                 ErrorCode::CellOutOfRange,
                 Some("cell"),
+            ),
+            // Requirements 11.1 through 11.3: invitations scoped to another
+            // participant and answered only while active.
+            (
+                GameError::InviteeUnavailable.into(),
+                ErrorCode::InviteeUnavailable,
+                Some("invitee_id"),
+            ),
+            (
+                GameError::InvitationUnavailable.into(),
+                ErrorCode::InactiveGame,
+                Some("invitation_id"),
             ),
             // Requirement 14.4: rate and capacity limits.
             (

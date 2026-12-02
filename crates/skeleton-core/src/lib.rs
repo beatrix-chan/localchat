@@ -3,6 +3,7 @@
 pub mod authority;
 pub mod clock;
 pub mod error;
+pub mod game;
 pub mod identifier;
 pub mod identity;
 pub mod protocol;
@@ -22,6 +23,7 @@ pub use error::{
     GameError, IdentityError, InternalError, IsolationError, LimitError, LimitedOperation,
     ProtocolError, SessionError, TransferError, UnavailableReason,
 };
+pub use game::{GameDefinition, GameInstance, GameStart, MoveTiming, TicTacToe, TurnBasedGame};
 pub use identifier::{
     ConnectionId, DiscoveryId, GameId, IdentifierError, InvitationId, JoinRequestId, MessageId,
     ParticipantId, RequestId, SessionId, TransferId,
@@ -46,8 +48,10 @@ pub use secret::{Pin, ReconnectCredential, SecretError, SecretString, UploadToke
 pub use session::{
     generate_pin, prepare_create, prepare_join, ChatAccepted, ChatLimits, ChatPolicy, ChatSender,
     CleanupAction, ClosePlan, CloseReason, CreateSession, CreatedSession, Delivery, Departure,
-    Disconnection, JoinApproved, JoinAttempt, JoinRejection, JoinRequested, JoinRequester,
-    NameChangeRequest, NameChanged, Participant, ParticipantConnection, ParticipantDeparture,
-    PendingJoin, Recipient, ReconnectLimits, ReconnectPolicy, Reconnection, Session,
-    SessionDirectory, SessionLifecycle, SessionLimits, SessionPolicy, SessionPolicyError,
+    Disconnection, GameInvitation, GameLeft, GameLimits, GamePolicy, InvitationAccepted,
+    InvitationDeclined, InvitationSent, JoinApproved, JoinAttempt, JoinRejection, JoinRequested,
+    JoinRequester, MoveAccepted, NameChangeRequest, NameChanged, Participant,
+    ParticipantConnection, ParticipantDeparture, PendingJoin, Recipient, ReconnectLimits,
+    ReconnectPolicy, Reconnection, Session, SessionDirectory, SessionLifecycle, SessionLimits,
+    SessionPolicy, SessionPolicyError,
 };

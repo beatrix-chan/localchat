@@ -24,9 +24,9 @@
 //!
 //! 1. The route realm in the context must be the dispatcher's realm
 //!    (`REALM_MISMATCH`).
-//! 2. Game and transfer commands are answered with `FEATURE_UNAVAILABLE`.
-//!    Game rules and file transfer are not implemented yet, so these
-//!    families never create state.
+//! 2. Transfer commands are answered with `FEATURE_UNAVAILABLE`. File
+//!    transfer is not implemented yet, so these commands never change
+//!    state. Every game command is available.
 //! 3. A realm named by `session.create`, `session.join`, or
 //!    `session.reconnect` must be the dispatcher's realm (`REALM_MISMATCH`).
 //! 4. The connection's binding must allow the command
@@ -41,7 +41,11 @@
 //!    `NAME_CHANGE_LIMITED`, `CAPACITY_EXCEEDED`).
 //! 7. Field validation (`INVALID_DISPLAY_NAME`, `EMPTY_MESSAGE`,
 //!    `MESSAGE_TOO_LONG`).
-//! 8. Authorization against canonical state, such as `HOST_REQUIRED`.
+//! 8. Authorization against canonical state, such as `HOST_REQUIRED`,
+//!    `INVITEE_UNAVAILABLE`, or `INACTIVE_GAME` for an invitation the
+//!    sender cannot answer. Game moves check, in order, `INACTIVE_GAME`,
+//!    `CELL_OCCUPIED`, `CELL_OUT_OF_RANGE`, `NOT_A_PLAYER`, and
+//!    `NOT_YOUR_TURN`.
 //! 9. One atomic session transition.
 //!
 //! `session.join` runs steps 6 and 7 before it looks up the session by PIN,

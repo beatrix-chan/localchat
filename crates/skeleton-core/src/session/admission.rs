@@ -311,6 +311,8 @@ impl Session {
             pending_joins: BTreeMap::new(),
             reconnect: ReconnectCredentials::default(),
             chat: ChatLog::default(),
+            invitations: BTreeMap::new(),
+            games: BTreeMap::new(),
             created_at: now,
             last_activity_at: now,
         };

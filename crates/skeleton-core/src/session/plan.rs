@@ -122,8 +122,8 @@ impl CleanupAction {
 /// The ordered cleanup for a session that has ended.
 ///
 /// When Core returns a plan, the session is already marked closing, rejects
-/// every new operation, and holds no participants, join requests, or chat
-/// history. Run the
+/// every new operation, and holds no participants, join requests, chat
+/// history, game invitations, or games. Run the
 /// steps in order: revocations and file deletion come first, then notices,
 /// then connection detachment, and finally registry removal.
 #[derive(Clone, Debug, Eq, PartialEq)]

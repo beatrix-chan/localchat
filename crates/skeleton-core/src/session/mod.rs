@@ -31,11 +31,21 @@
 //!    messages. [`JoinApproved`] and [`Reconnection`] carry the retained
 //!    history as `chat.history`. [`Session::change_display_name`] accepts an
 //!    `identity.set` and broadcasts `identity.updated`.
-//! 6. [`Session::leave`], [`Session::close`], [`Session::expire`], and
+//! 6. [`Session::invite_to_game`] delivers a `game.invite` to the invited
+//!    participant only. [`Session::accept_game_invitation`] starts the game
+//!    with a fresh identifier and distinct players, and
+//!    [`Session::decline_game_invitation`] tells the inviter. Unanswered
+//!    invitations lapse through [`Session::expire_game_invitations`].
+//!    [`Session::play_game_move`] applies a move and sends the complete
+//!    state to both players, [`Session::leave_game`] abandons a game, and
+//!    [`Session::expire_games`] times out games whose deadline passed.
+//!    Leaving the session or a lapsed grace period abandons the
+//!    participant's active games.
+//! 7. [`Session::leave`], [`Session::close`], [`Session::expire`], and
 //!    [`Session::shut_down`] end participation. Ending a session marks it
 //!    closing, removes all participants and join requests, revokes every
-//!    reconnect credential, deletes the chat history, and returns a
-//!    [`ClosePlan`] of ordered [`CleanupAction`] steps.
+//!    reconnect credential, deletes the chat history, game invitations, and
+//!    games, and returns a [`ClosePlan`] of ordered [`CleanupAction`] steps.
 //!
 //! # Privacy
 //!
@@ -47,6 +57,7 @@
 mod admission;
 mod chat;
 mod display_name;
+mod games;
 mod lifecycle;
 mod pin;
 mod plan;
@@ -56,6 +67,8 @@ mod state;
 
 #[cfg(test)]
 mod chat_tests;
+#[cfg(test)]
+mod games_tests;
 #[cfg(test)]
 mod presence_tests;
 #[cfg(test)]
@@ -67,6 +80,10 @@ pub use admission::{
 };
 pub use chat::{ChatAccepted, ChatLimits, ChatPolicy, ChatSender};
 pub use display_name::{NameChangeRequest, NameChanged};
+pub use games::{
+    GameInvitation, GameLeft, GameLimits, GamePolicy, InvitationAccepted, InvitationDeclined,
+    InvitationSent, MoveAccepted,
+};
 pub use lifecycle::{Departure, ParticipantDeparture};
 pub use pin::generate_pin;
 pub use plan::{CleanupAction, ClosePlan, CloseReason, Delivery, Recipient};

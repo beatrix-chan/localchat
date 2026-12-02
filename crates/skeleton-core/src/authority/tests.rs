@@ -8,7 +8,10 @@ use crate::identity::{validate_display_name, NamePolicy};
 use crate::protocol::catalog::{EventFamily, SessionScope};
 use crate::protocol::chat::{ChatCommand, ChatEvent, ChatSend, MessageContent};
 use crate::protocol::fixtures::client_events;
-use crate::protocol::game::{GameCommand, GameLeave};
+use crate::protocol::game::{
+    GameCommand, GameEvent, GameInvite, GameKind, GameLeave, GameMove, GameSnapshot, GameStatus,
+    InvitationReference, Mark, TicTacToeMove,
+};
 use crate::protocol::identity::{
     IdentityCommand, IdentityCurrent, IdentityEvent, IdentityGet, IdentitySet, IdentityUpdated,
     RequestedDisplayName,
@@ -19,18 +22,20 @@ use crate::protocol::session::{
     SessionLeave, SessionReconnect,
 };
 use crate::protocol::system::SystemEvent;
+use crate::protocol::transfer::{TransferCommand, TransferReference};
 use crate::protocol::{
     ClientEnvelope, ClientEvent, DecodeOutcome, Envelope, ErrorCode, JsonCodec, ProtocolCodec,
     ServerEvent,
 };
 use crate::rate_limit::{RateLimiters, RatePolicies, RatePolicy, RateScope};
 use crate::session::{
-    ChatLimits, ChatPolicy, CleanupAction, Delivery, Recipient, ReconnectLimits, ReconnectPolicy,
-    Session, SessionLimits, SessionPolicy,
+    ChatLimits, ChatPolicy, CleanupAction, Delivery, GameLimits, GamePolicy, Recipient,
+    ReconnectLimits, ReconnectPolicy, Session, SessionLimits, SessionPolicy,
 };
 use crate::{
     ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId, ParticipantId, Pin,
     RandomError, RandomSource, Realm, ReconnectCredential, RequestId, SessionId, Timestamp,
+    TransferId,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -143,6 +148,10 @@ fn policies() -> Result<CommandPolicies, Box<dyn Error>> {
             grace_period: MINUTE,
             lapsed_identity_lifetime: MINUTE,
             restore_role_and_name: true,
+        })?,
+        games: GamePolicy::new(GameLimits {
+            invitation_timeout: 2 * MINUTE,
+            game_timeout: 5 * MINUTE,
         })?,
     })
 }
@@ -738,10 +747,10 @@ fn validation_stages_run_in_order() -> TestResult {
     // Spend the host's only message and only name change.
     harness.send(&host, chat("hi"))?;
     harness.send(&host, rename(NEW_NAME))?;
-    let game_id = GameId::parse(format!("gam_{:032x}", 7))?;
-    let game = || {
-        ClientEvent::from(GameCommand::Leave(GameLeave {
-            game_id: game_id.clone(),
+    let transfer_id = TransferId::parse(format!("trn_{:032x}", 7))?;
+    let transfer = || {
+        ClientEvent::from(TransferCommand::Accept(TransferReference {
+            transfer_id: transfer_id.clone(),
         }))
     };
 
@@ -754,13 +763,13 @@ fn validation_stages_run_in_order() -> TestResult {
         // The route realm is checked before anything else.
         (
             &routed,
-            harness.envelope(session, game())?,
+            harness.envelope(session, transfer())?,
             ErrorCode::RealmMismatch,
         ),
         // Unavailable families are refused before identity checks.
         (
             &unbound,
-            harness.envelope(session, game())?,
+            harness.envelope(session, transfer())?,
             ErrorCode::FeatureUnavailable,
         ),
         // A command's realm is checked before the connection binding.
@@ -935,7 +944,7 @@ fn display_name_changes_keep_the_participant_identifier() -> TestResult {
 }
 
 #[test]
-fn game_and_transfer_commands_are_unavailable_and_create_no_state() -> TestResult {
+fn transfer_commands_are_unavailable_and_create_no_state() -> TestResult {
     let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
     let host = connection(HOST)?;
     let hosted = harness.create(&host)?;
@@ -943,18 +952,249 @@ fn game_and_transfer_commands_are_unavailable_and_create_no_state() -> TestResul
 
     let mut checked = 0;
     for event in client_events()? {
-        if !matches!(
-            event.event_type().family(),
-            EventFamily::Game | EventFamily::Transfer
-        ) {
+        if event.event_type().family() != EventFamily::Transfer {
             continue;
         }
         let envelope = harness.envelope(Some(&hosted.session_id), event)?;
         harness.assert_rejected(&context, envelope, ErrorCode::FeatureUnavailable)?;
         checked += 1;
     }
-    // Five game commands and four transfer commands.
-    assert_eq!(checked, 9);
+    // `file.request`, `file.accept`, `file.reject`, and `file.cancel`.
+    assert_eq!(checked, 4);
+    Ok(())
+}
+
+/// The `game.invited` snapshot in a transition.
+fn invited(
+    transition: &Transition,
+) -> Result<(InvitationReference, ParticipantId), Box<dyn Error>> {
+    transition
+        .deliveries
+        .iter()
+        .find_map(|delivery| match &delivery.event {
+            ServerEvent::Game(GameEvent::Invited(invitation)) => Some((
+                InvitationReference {
+                    invitation_id: invitation.invitation_id.clone(),
+                },
+                invitation.inviter_id.clone(),
+            )),
+            _ => None,
+        })
+        .ok_or_else(|| "expected game.invited".into())
+}
+
+#[test]
+fn game_invitations_use_the_sender_bound_to_the_connection() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest, spare) = (connection(HOST)?, connection(GUEST)?, connection(SPARE)?);
+    let hosted = harness.create(&host)?;
+    let (guest_id, _) = harness.admit(&host, &guest, &hosted.pin)?;
+    let (spare_id, _) = harness.admit(&host, &spare, &hosted.pin)?;
+    let invite = |invitee: &ParticipantId| {
+        ClientEvent::from(GameCommand::Invite(GameInvite {
+            game: GameKind::TicTacToe,
+            invitee_id: invitee.clone(),
+        }))
+    };
+
+    // The invitation names the sender's canonical identity and reaches the
+    // invited participant uncorrelated and the inviter correlated.
+    let envelope = harness.envelope(Some(&hosted.session_id), invite(&guest_id))?;
+    let request = envelope.request_id().cloned();
+    let sent = harness.dispatch(&host, envelope)?;
+    assert_valid_envelopes(&sent)?;
+    let (reference, inviter) = invited(&sent)?;
+    assert_eq!(inviter, hosted.host_id);
+    let recipients: Vec<&Recipient> = sent.deliveries.iter().map(|d| &d.recipient).collect();
+    assert_eq!(
+        recipients,
+        vec![
+            &Recipient::Participant(guest_id.clone()),
+            &Recipient::Participant(hosted.host_id.clone()),
+        ]
+    );
+    let [to_guest, to_host] = sent.deliveries.as_slice() else {
+        return Err("expected two deliveries".into());
+    };
+    assert_eq!(sent.envelope_for(to_guest, &guest)?.request_id(), None);
+    assert_eq!(
+        sent.envelope_for(to_host, &host)?.request_id(),
+        request.as_ref()
+    );
+
+    // Self-invitations are refused; only the invited participant answers.
+    let context = harness.context(&host);
+    let to_self = harness.envelope(Some(&hosted.session_id), invite(&hosted.host_id))?;
+    harness.assert_rejected(&context, to_self, ErrorCode::InviteeUnavailable)?;
+    for (connection_id, command) in [
+        (&host, GameCommand::Accept(reference.clone())),
+        (&spare, GameCommand::Accept(reference.clone())),
+        (&spare, GameCommand::Decline(reference.clone())),
+    ] {
+        let context = harness.context(connection_id);
+        let envelope = harness.envelope(Some(&hosted.session_id), command)?;
+        harness.assert_rejected(&context, envelope, ErrorCode::InactiveGame)?;
+    }
+
+    // Acceptance starts one game for exactly the two players.
+    let accepted = harness.send(&guest, GameCommand::Accept(reference))?;
+    assert_valid_envelopes(&accepted)?;
+    let mut players = Vec::new();
+    for delivery in &accepted.deliveries {
+        let ServerEvent::Game(GameEvent::State(GameSnapshot::TicTacToe(state))) = &delivery.event
+        else {
+            return Err("expected game.state".into());
+        };
+        let [first, second] = &state.players;
+        assert_eq!(first.participant_id, hosted.host_id);
+        assert_eq!(second.participant_id, guest_id);
+        assert_ne!(first.mark, second.mark);
+        players.push(delivery.recipient.clone());
+    }
+    assert_eq!(
+        players,
+        vec![
+            Recipient::Participant(hosted.host_id.clone()),
+            Recipient::Participant(guest_id.clone()),
+        ]
+    );
+    let games = harness
+        .store
+        .session(&hosted.session_id)
+        .ok_or("missing session")?
+        .games()
+        .count();
+    assert_eq!(games, 1);
+
+    // A decline reaches the inviter.
+    let sent = harness.send(&spare, invite(&hosted.host_id))?;
+    let (reference, inviter) = invited(&sent)?;
+    assert_eq!(inviter, spare_id);
+    let declined = harness.send(&host, GameCommand::Decline(reference.clone()))?;
+    assert_eq!(
+        declined.deliveries.first(),
+        Some(&Delivery {
+            recipient: Recipient::Participant(spare_id),
+            request_id: None,
+            event: ServerEvent::Game(GameEvent::Declined(reference)),
+        })
+    );
+    Ok(())
+}
+
+/// The game a `game.accept` transition started.
+fn started_game(transition: &Transition) -> Result<GameId, Box<dyn Error>> {
+    transition
+        .deliveries
+        .iter()
+        .find_map(|delivery| match &delivery.event {
+            ServerEvent::Game(GameEvent::State(GameSnapshot::TicTacToe(state))) => {
+                Some(state.game_id.clone())
+            }
+            _ => None,
+        })
+        .ok_or_else(|| "expected game.state".into())
+}
+
+fn tic_tac_toe_move(game_id: &GameId, cell: i64) -> ClientEvent {
+    GameCommand::Move(GameMove::TicTacToe(TicTacToeMove {
+        game_id: game_id.clone(),
+        cell,
+    }))
+    .into()
+}
+
+#[test]
+fn game_moves_and_leaves_act_for_the_sender_bound_to_the_connection() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest, spare) = (connection(HOST)?, connection(GUEST)?, connection(SPARE)?);
+    let hosted = harness.create(&host)?;
+    let (guest_id, _) = harness.admit(&host, &guest, &hosted.pin)?;
+    harness.admit(&host, &spare, &hosted.pin)?;
+    let sent = harness.send(
+        &host,
+        GameCommand::Invite(GameInvite {
+            game: GameKind::TicTacToe,
+            invitee_id: guest_id.clone(),
+        }),
+    )?;
+    let (reference, _) = invited(&sent)?;
+    let game_id = started_game(&harness.send(&guest, GameCommand::Accept(reference))?)?;
+    let leave = || {
+        ClientEvent::from(GameCommand::Leave(GameLeave {
+            game_id: game_id.clone(),
+        }))
+    };
+
+    // A bystander and the player without the turn are refused.
+    for (connection_id, expected) in [
+        (&spare, ErrorCode::NotAPlayer),
+        (&guest, ErrorCode::NotYourTurn),
+    ] {
+        let context = harness.context(connection_id);
+        let envelope = harness.envelope(Some(&hosted.session_id), tic_tac_toe_move(&game_id, 4))?;
+        harness.assert_rejected(&context, envelope, expected)?;
+    }
+
+    // The move belongs to the sender, and both players receive the new
+    // state. Only the sender's copy is correlated with its command.
+    let envelope = harness.envelope(Some(&hosted.session_id), tic_tac_toe_move(&game_id, 4))?;
+    let request = envelope.request_id().cloned();
+    let moved = harness.dispatch(&host, envelope)?;
+    assert_valid_envelopes(&moved)?;
+    let [to_host, to_guest] = moved.deliveries.as_slice() else {
+        return Err("expected two deliveries".into());
+    };
+    assert_eq!(
+        to_host.recipient,
+        Recipient::Participant(hosted.host_id.clone())
+    );
+    assert_eq!(to_guest.recipient, Recipient::Participant(guest_id.clone()));
+    let ServerEvent::Game(GameEvent::State(GameSnapshot::TicTacToe(state))) = &to_guest.event
+    else {
+        return Err("expected game.state".into());
+    };
+    assert_eq!(state.board[4], Some(Mark::X));
+    assert_eq!(state.turn, guest_id);
+    assert_eq!(
+        moved.envelope_for(to_host, &host)?.request_id(),
+        request.as_ref()
+    );
+    assert_eq!(moved.envelope_for(to_guest, &guest)?.request_id(), None);
+
+    // A bystander cannot abandon the game; a player can.
+    let context = harness.context(&spare);
+    let envelope = harness.envelope(Some(&hosted.session_id), leave())?;
+    harness.assert_rejected(&context, envelope, ErrorCode::NotAPlayer)?;
+    let left = harness.send(&guest, leave())?;
+    assert_valid_envelopes(&left)?;
+    let mut recipients = Vec::new();
+    for delivery in &left.deliveries {
+        let ServerEvent::Game(GameEvent::Finished(GameSnapshot::TicTacToe(state))) =
+            &delivery.event
+        else {
+            return Err("expected game.finished".into());
+        };
+        assert_eq!(
+            state.status,
+            GameStatus::Abandoned {
+                participant_id: guest_id.clone(),
+            }
+        );
+        recipients.push(delivery.recipient.clone());
+    }
+    assert_eq!(
+        recipients,
+        vec![
+            Recipient::Participant(hosted.host_id.clone()),
+            Recipient::Participant(guest_id),
+        ]
+    );
+
+    // A concluded game accepts no more moves.
+    let context = harness.context(&host);
+    let envelope = harness.envelope(Some(&hosted.session_id), tic_tac_toe_move(&game_id, 0))?;
+    harness.assert_rejected(&context, envelope, ErrorCode::InactiveGame)?;
     Ok(())
 }
 

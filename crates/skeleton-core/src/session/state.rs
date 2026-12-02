@@ -1,9 +1,11 @@
 //! Canonical in-memory session state.
 
 use super::chat::ChatLog;
+use super::games::GameInvitation;
 use super::plan::CloseReason;
 use super::policy::SessionPolicy;
 use super::presence::ReconnectCredentials;
+use crate::game::GameInstance;
 use crate::identity::DisplayName;
 use crate::protocol::presence::{
     ConnectionStatus, ParticipantRole, ParticipantSnapshot, PendingJoinSnapshot, PresenceSnapshot,
@@ -11,8 +13,8 @@ use crate::protocol::presence::{
 use crate::protocol::session::{SessionCapabilities, SessionEvent, SessionJoined, SessionSnapshot};
 use crate::protocol::ServerEvent;
 use crate::{
-    ConnectionId, DomainError, IdentityError, JoinRequestId, ParticipantId, Pin, Realm,
-    ReconnectCredential, RequestId, SessionError, SessionId, Timestamp,
+    ConnectionId, DomainError, GameId, IdentityError, InvitationId, JoinRequestId, ParticipantId,
+    Pin, Realm, ReconnectCredential, RequestId, SessionError, SessionId, Timestamp,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -197,9 +199,10 @@ impl PendingJoin {
 
 /// The canonical in-memory state of one session.
 ///
-/// Every field lives only in memory for the life of the session. Formatting
-/// with `Debug` redacts the PIN and reconnect credentials and prints chat
-/// message lengths instead of message text.
+/// Every field, including game invitations and games, lives only in memory
+/// for the life of the session. Formatting with `Debug` redacts the PIN and
+/// reconnect credentials and prints chat message lengths instead of message
+/// text.
 #[derive(Clone, Debug)]
 pub struct Session {
     pub(crate) id: SessionId,
@@ -213,6 +216,8 @@ pub struct Session {
     pub(crate) pending_joins: BTreeMap<JoinRequestId, PendingJoin>,
     pub(crate) reconnect: ReconnectCredentials,
     pub(crate) chat: ChatLog,
+    pub(crate) invitations: BTreeMap<InvitationId, GameInvitation>,
+    pub(crate) games: BTreeMap<GameId, GameInstance>,
     pub(crate) created_at: Timestamp,
     pub(crate) last_activity_at: Timestamp,
 }
@@ -424,6 +429,8 @@ impl PartialEq for Session {
             pending_joins,
             reconnect,
             chat,
+            invitations,
+            games,
             created_at,
             last_activity_at,
         } = self;
@@ -440,6 +447,8 @@ impl PartialEq for Session {
             && *pending_joins == other.pending_joins
             && *reconnect == other.reconnect
             && *chat == other.chat
+            && *invitations == other.invitations
+            && *games == other.games
             && *created_at == other.created_at
             && *last_activity_at == other.last_activity_at
     }
