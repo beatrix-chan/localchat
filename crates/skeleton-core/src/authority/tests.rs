@@ -1,0 +1,1098 @@
+//! Example tests for the authoritative command dispatcher.
+
+use super::memory_store::MemoryStore;
+use super::{
+    CommandContext, CommandDispatcher, CommandPolicies, ConnectionBinding, SessionStore, Transition,
+};
+use crate::identity::{validate_display_name, NamePolicy};
+use crate::protocol::catalog::{EventFamily, SessionScope};
+use crate::protocol::chat::{ChatCommand, ChatEvent, ChatSend, MessageContent};
+use crate::protocol::fixtures::client_events;
+use crate::protocol::game::{GameCommand, GameLeave};
+use crate::protocol::identity::{
+    IdentityCommand, IdentityCurrent, IdentityEvent, IdentityGet, IdentitySet, IdentityUpdated,
+    RequestedDisplayName,
+};
+use crate::protocol::presence::ParticipantRole;
+use crate::protocol::session::{
+    JoinDecision, SessionClose, SessionCommand, SessionCreate, SessionEvent, SessionJoin,
+    SessionLeave, SessionReconnect,
+};
+use crate::protocol::system::SystemEvent;
+use crate::protocol::{
+    ClientEnvelope, ClientEvent, DecodeOutcome, Envelope, ErrorCode, JsonCodec, ProtocolCodec,
+    ServerEvent,
+};
+use crate::rate_limit::{RateLimiters, RatePolicies, RatePolicy, RateScope};
+use crate::session::{
+    ChatLimits, ChatPolicy, CleanupAction, Delivery, Recipient, ReconnectLimits, ReconnectPolicy,
+    Session, SessionLimits, SessionPolicy,
+};
+use crate::{
+    ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId, ParticipantId, Pin,
+    RandomError, RandomSource, Realm, ReconnectCredential, RequestId, SessionId, Timestamp,
+};
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::num::NonZeroUsize;
+use std::time::{Duration, Instant};
+
+type TestResult = Result<(), Box<dyn Error>>;
+
+const MINUTE: Duration = Duration::from_secs(60);
+const NOW: Timestamp = Timestamp::from_unix_millis(1_700_000_000_000);
+const HOST_NAME: &str = "calm-otter-07";
+const GUEST_NAME: &str = "brave-heron-11";
+const NEW_NAME: &str = "quiet-lynx-99";
+const GENEROUS: u32 = 100;
+const HOST: u8 = 1;
+const GUEST: u8 = 2;
+const REQUESTER: u8 = 3;
+const SPARE: u8 = 4;
+
+/// An endless xorshift byte stream that counts the bytes it hands out.
+struct TestRandom {
+    state: u64,
+    drawn: usize,
+}
+
+impl TestRandom {
+    const fn new(seed: u64) -> Self {
+        Self {
+            state: seed,
+            drawn: 0,
+        }
+    }
+}
+
+impl RandomSource for TestRandom {
+    fn fill_bytes(&mut self, output: &mut [u8]) -> Result<(), RandomError> {
+        for byte in output.iter_mut() {
+            self.state ^= self.state << 13;
+            self.state ^= self.state >> 7;
+            self.state ^= self.state << 17;
+            let [first, ..] = self.state.to_be_bytes();
+            *byte = first;
+        }
+        self.drawn += output.len();
+        Ok(())
+    }
+}
+
+/// Hands out `remaining` bytes, then fails every larger request.
+struct LimitedRandom {
+    inner: TestRandom,
+    remaining: usize,
+}
+
+impl RandomSource for LimitedRandom {
+    fn fill_bytes(&mut self, output: &mut [u8]) -> Result<(), RandomError> {
+        self.remaining = self
+            .remaining
+            .checked_sub(output.len())
+            .ok_or(RandomError::Unavailable)?;
+        self.inner.fill_bytes(output)
+    }
+}
+
+/// Per-scope budgets for the operations these tests exhaust.
+#[derive(Clone, Copy)]
+struct Budgets {
+    pin_attempts: u32,
+    messages: u32,
+    name_changes: u32,
+}
+
+impl Budgets {
+    const GENEROUS: Self = Self {
+        pin_attempts: GENEROUS,
+        messages: GENEROUS,
+        name_changes: GENEROUS,
+    };
+}
+
+fn rate_limiters(budgets: Budgets) -> Result<RateLimiters, Box<dyn Error>> {
+    let per_minute = |capacity| RatePolicy::new(capacity, MINUTE);
+    let policies = RatePolicies {
+        pin_attempts: per_minute(budgets.pin_attempts)?,
+        joins: per_minute(GENEROUS)?,
+        messages: per_minute(budgets.messages)?,
+        websocket_connections: per_minute(GENEROUS)?,
+        uploads: per_minute(GENEROUS)?,
+        name_changes: per_minute(budgets.name_changes)?,
+    };
+    let scopes = NonZeroUsize::new(64).ok_or("scope bound must be positive")?;
+    Ok(RateLimiters::new(policies, scopes))
+}
+
+fn policies() -> Result<CommandPolicies, Box<dyn Error>> {
+    Ok(CommandPolicies {
+        names: NamePolicy::DEFAULT,
+        sessions: SessionPolicy::new(SessionLimits {
+            participant_capacity: 4,
+            pending_join_capacity: 2,
+            session_lifetime: 60 * MINUTE,
+            inactivity_timeout: 10 * MINUTE,
+            join_request_timeout: 2 * MINUTE,
+        })?,
+        chat: ChatPolicy::new(ChatLimits {
+            max_message_bytes: 64,
+            history_capacity: 8,
+        })?,
+        reconnect: ReconnectPolicy::new(ReconnectLimits {
+            grace_period: MINUTE,
+            lapsed_identity_lifetime: MINUTE,
+            restore_role_and_name: true,
+        })?,
+    })
+}
+
+fn connection(n: u8) -> Result<ConnectionId, IdentifierError> {
+    ConnectionId::parse(format!("con_{n:032x}"))
+}
+
+fn code<T>(result: Result<T, DomainError>) -> Option<ErrorCode> {
+    result.err().map(|error| error.code())
+}
+
+fn chat(text: &str) -> ClientEvent {
+    ChatCommand::Send(ChatSend {
+        content: MessageContent::new(text),
+    })
+    .into()
+}
+
+fn rename(name: &str) -> ClientEvent {
+    IdentityCommand::Set(IdentitySet {
+        display_name: RequestedDisplayName::new(name),
+    })
+    .into()
+}
+
+fn approve(join_request_id: &JoinRequestId) -> ClientEvent {
+    SessionCommand::ApproveJoin(JoinDecision {
+        join_request_id: join_request_id.clone(),
+    })
+    .into()
+}
+
+fn close() -> ClientEvent {
+    SessionCommand::Close(SessionClose {}).into()
+}
+
+/// A PIN that differs from `pin`.
+fn other_pin(pin: &Pin) -> Result<Pin, Box<dyn Error>> {
+    let zeroes = Pin::new("000000")?;
+    Ok(if pin.ct_eq(&zeroes) {
+        Pin::new("000001")?
+    } else {
+        zeroes
+    })
+}
+
+/// The join request identifier from a `session.join` transition.
+fn join_request_id(transition: &Transition) -> Result<JoinRequestId, Box<dyn Error>> {
+    transition
+        .deliveries
+        .iter()
+        .find_map(|delivery| match &delivery.event {
+            ServerEvent::Session(SessionEvent::JoinPending(pending)) => {
+                Some(pending.join_request_id.clone())
+            }
+            _ => None,
+        })
+        .ok_or_else(|| "expected session.join_pending".into())
+}
+
+/// Checks that every delivery and notice in `transition` forms a valid
+/// envelope for its recipients.
+fn assert_valid_envelopes(transition: &Transition) -> TestResult {
+    let bystander = connection(0xee)?;
+    let notices = transition.cleanup.iter().filter_map(|step| match step {
+        CleanupAction::Notify(delivery) => Some(delivery.as_ref()),
+        _ => None,
+    });
+    for delivery in transition.deliveries.iter().chain(notices) {
+        let targets = match &delivery.recipient {
+            Recipient::Connection(connection_id) => vec![connection_id.clone()],
+            _ => vec![transition.origin.clone(), bystander.clone()],
+        };
+        for target in targets {
+            transition.envelope_for(delivery, &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Everything a rejected command must leave unchanged.
+#[derive(Debug, PartialEq)]
+struct Observed {
+    sessions: BTreeMap<SessionId, Session>,
+    limiters: RateLimiters,
+    bindings: BTreeMap<ConnectionId, ConnectionBinding>,
+    drawn: usize,
+}
+
+/// A created session as its host sees it.
+struct Hosted {
+    session_id: SessionId,
+    host_id: ParticipantId,
+    pin: Pin,
+}
+
+/// A dispatcher, an in-memory store, and the transport's binding table.
+struct Harness {
+    dispatcher: CommandDispatcher,
+    store: MemoryStore,
+    limiters: RateLimiters,
+    random: TestRandom,
+    request_ids: TestRandom,
+    bindings: BTreeMap<ConnectionId, ConnectionBinding>,
+    origin: Instant,
+    now: Timestamp,
+}
+
+impl Harness {
+    fn new(realm: Realm, budgets: Budgets) -> Result<Self, Box<dyn Error>> {
+        Ok(Self {
+            dispatcher: CommandDispatcher::new(realm, policies()?),
+            store: MemoryStore::default(),
+            limiters: rate_limiters(budgets)?,
+            random: TestRandom::new(0x9e37_79b9_7f4a_7c15),
+            request_ids: TestRandom::new(0x2545_f491_4f6c_dd1d),
+            bindings: BTreeMap::new(),
+            origin: Instant::now(),
+            now: NOW,
+        })
+    }
+
+    fn binding(&self, connection_id: &ConnectionId) -> ConnectionBinding {
+        self.bindings
+            .get(connection_id)
+            .cloned()
+            .unwrap_or(ConnectionBinding::Unbound)
+    }
+
+    /// The trusted context the transport builds for `connection_id`.
+    fn context(&self, connection_id: &ConnectionId) -> CommandContext {
+        CommandContext {
+            realm: self.dispatcher.realm(),
+            connection_id: connection_id.clone(),
+            binding: self.binding(connection_id),
+            peer_scope: RateScope::Connection(connection_id.clone()),
+            received_at: self.origin,
+            now: self.now,
+        }
+    }
+
+    fn envelope(
+        &mut self,
+        session: Option<&SessionId>,
+        event: impl Into<ClientEvent>,
+    ) -> Result<ClientEnvelope, DomainError> {
+        let request_id = RequestId::generate(&mut self.request_ids)?;
+        Ok(Envelope::new(
+            session.cloned(),
+            Some(request_id),
+            event.into(),
+        )?)
+    }
+
+    /// Dispatches and, on success, applies the transition's bindings and
+    /// cleanup the way the server would.
+    fn dispatch_with(
+        &mut self,
+        context: &CommandContext,
+        envelope: ClientEnvelope,
+    ) -> Result<Transition, DomainError> {
+        let transition = self.dispatcher.handle(
+            &self.store,
+            &mut self.limiters,
+            &mut self.random,
+            context,
+            envelope,
+        )?;
+        for update in &transition.bindings {
+            self.bindings
+                .insert(update.connection_id.clone(), update.binding.clone());
+        }
+        for step in &transition.cleanup {
+            match step {
+                CleanupAction::DetachConnection { connection_id } => {
+                    self.bindings.remove(connection_id);
+                }
+                CleanupAction::RemoveSession { session_id } => self.store.remove(session_id),
+                _ => {}
+            }
+        }
+        Ok(transition)
+    }
+
+    fn dispatch(
+        &mut self,
+        connection_id: &ConnectionId,
+        envelope: ClientEnvelope,
+    ) -> Result<Transition, DomainError> {
+        let context = self.context(connection_id);
+        self.dispatch_with(&context, envelope)
+    }
+
+    /// Sends `event` from `connection_id`, addressing the connection's own
+    /// session where the catalog requires one.
+    fn send(
+        &mut self,
+        connection_id: &ConnectionId,
+        event: impl Into<ClientEvent>,
+    ) -> Result<Transition, DomainError> {
+        let event = event.into();
+        let session = match event.event_type().session_scope() {
+            SessionScope::Absent => None,
+            SessionScope::Required | SessionScope::Optional => {
+                self.binding(connection_id).session_id().cloned()
+            }
+        };
+        let envelope = self.envelope(session.as_ref(), event)?;
+        self.dispatch(connection_id, envelope)
+    }
+
+    fn observe(&self) -> Observed {
+        Observed {
+            sessions: self.store.snapshot(),
+            limiters: self.limiters.clone(),
+            bindings: self.bindings.clone(),
+            drawn: self.random.drawn,
+        }
+    }
+
+    /// Dispatches a command that must fail with `expected` and change
+    /// nothing.
+    fn assert_rejected(
+        &mut self,
+        context: &CommandContext,
+        envelope: ClientEnvelope,
+        expected: ErrorCode,
+    ) -> TestResult {
+        let event_type = envelope.event_type();
+        let before = self.observe();
+        let outcome = code(self.dispatch_with(context, envelope));
+        assert_eq!(outcome, Some(expected), "{event_type}");
+        assert_eq!(self.observe(), before, "{event_type} changed state");
+        Ok(())
+    }
+
+    fn create(&mut self, connection_id: &ConnectionId) -> Result<Hosted, Box<dyn Error>> {
+        let create = SessionCommand::Create(SessionCreate {
+            realm: self.dispatcher.realm(),
+            display_name: RequestedDisplayName::new(HOST_NAME),
+        });
+        let transition = self.send(connection_id, create)?;
+        assert_valid_envelopes(&transition)?;
+        let [delivery] = transition.deliveries.as_slice() else {
+            return Err("expected one response".into());
+        };
+        let ServerEvent::Session(SessionEvent::Created(created)) = &delivery.event else {
+            return Err("expected session.created".into());
+        };
+        Ok(Hosted {
+            session_id: transition.session_id.clone(),
+            host_id: created.participant_id.clone(),
+            pin: created.pin.clone(),
+        })
+    }
+
+    fn join(
+        &mut self,
+        connection_id: &ConnectionId,
+        pin: &Pin,
+        name: &str,
+    ) -> Result<Transition, DomainError> {
+        let join = SessionCommand::Join(SessionJoin {
+            realm: self.dispatcher.realm(),
+            pin: pin.clone(),
+            display_name: RequestedDisplayName::new(name),
+        });
+        self.send(connection_id, join)
+    }
+
+    /// Admits a member on `guest` through `host`'s approval and returns the
+    /// member's identifier and reconnect credential.
+    fn admit(
+        &mut self,
+        host: &ConnectionId,
+        guest: &ConnectionId,
+        pin: &Pin,
+    ) -> Result<(ParticipantId, ReconnectCredential), Box<dyn Error>> {
+        let requested = self.join(guest, pin, GUEST_NAME)?;
+        let approved = self.send(host, approve(&join_request_id(&requested)?))?;
+        assert_valid_envelopes(&approved)?;
+        let credential = approved
+            .deliveries
+            .iter()
+            .find_map(|delivery| match &delivery.event {
+                ServerEvent::Session(SessionEvent::Joined(joined)) => {
+                    Some(joined.reconnect_credential.clone())
+                }
+                _ => None,
+            })
+            .ok_or("expected session.joined")?;
+        match self.binding(guest) {
+            ConnectionBinding::Participant { participant_id, .. } => {
+                Ok((participant_id, credential))
+            }
+            other => Err(format!("guest is not admitted: {other:?}").into()),
+        }
+    }
+}
+
+#[test]
+fn accepted_commands_bind_connections_and_answer_from_canonical_state() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest) = (connection(HOST)?, connection(GUEST)?);
+
+    let hosted = harness.create(&host)?;
+    assert_eq!(
+        harness.binding(&host),
+        ConnectionBinding::Participant {
+            session_id: hosted.session_id.clone(),
+            participant_id: hosted.host_id.clone(),
+        }
+    );
+
+    // A pending requester is bound to the session but learns no session
+    // identifier, and its answer is correlated with its own request.
+    let join = harness.envelope(
+        None,
+        SessionCommand::Join(SessionJoin {
+            realm: Realm::LocalNetwork,
+            pin: hosted.pin.clone(),
+            display_name: RequestedDisplayName::new(GUEST_NAME),
+        }),
+    )?;
+    let join_request = join.request_id().cloned();
+    let requested = harness.dispatch(&guest, join)?;
+    assert_valid_envelopes(&requested)?;
+    assert_eq!(
+        harness.binding(&guest),
+        ConnectionBinding::PendingJoin {
+            session_id: hosted.session_id.clone(),
+        }
+    );
+    let pending = requested.deliveries.first().ok_or("missing response")?;
+    let pending = requested.envelope_for(pending, &guest)?;
+    assert_eq!(pending.session(), None);
+    assert_eq!(pending.request_id(), join_request.as_ref());
+
+    // Approval binds the requester's connection to a new participant and
+    // answers the requester's original `session.join`.
+    let approved = harness.send(&host, approve(&join_request_id(&requested)?))?;
+    assert_valid_envelopes(&approved)?;
+    let ConnectionBinding::Participant { participant_id, .. } = harness.binding(&guest) else {
+        return Err("guest is not admitted".into());
+    };
+    let joined = approved
+        .deliveries
+        .first()
+        .ok_or("missing session.joined")?;
+    assert_eq!(joined.recipient, Recipient::Connection(guest.clone()));
+    let joined = approved.envelope_for(joined, &guest)?;
+    assert_eq!(joined.request_id(), join_request.as_ref());
+    assert_eq!(joined.session(), Some(&hosted.session_id));
+
+    // Chat carries the canonical sender. Only the sender's copy is
+    // correlated with its command.
+    let send = harness.envelope(Some(&hosted.session_id), chat("hello"))?;
+    let chat_request = send.request_id().cloned();
+    let sent = harness.dispatch(&guest, send)?;
+    let [delivery] = sent.deliveries.as_slice() else {
+        return Err("expected chat.sent".into());
+    };
+    let ServerEvent::Chat(ChatEvent::Sent(message)) = &delivery.event else {
+        return Err("expected chat.sent".into());
+    };
+    assert_eq!(message.sender_id, participant_id);
+    assert_eq!(message.sender_name.as_str(), GUEST_NAME);
+    assert_eq!(
+        sent.envelope_for(delivery, &guest)?.request_id(),
+        chat_request.as_ref()
+    );
+    assert_eq!(sent.envelope_for(delivery, &host)?.request_id(), None);
+
+    let current = harness.send(&guest, IdentityCommand::Get(IdentityGet {}))?;
+    assert_eq!(
+        current.deliveries,
+        vec![Delivery {
+            recipient: Recipient::Connection(guest.clone()),
+            request_id: Some(current.request_id.clone()),
+            event: ServerEvent::Identity(IdentityEvent::Current(IdentityCurrent {
+                participant_id,
+                display_name: validate_display_name(GUEST_NAME, &NamePolicy::DEFAULT)?,
+            })),
+        }]
+    );
+    Ok(())
+}
+
+#[test]
+fn cross_realm_requests_fail_with_an_isolation_error() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, spare) = (connection(HOST)?, connection(SPARE)?);
+    let hosted = harness.create(&host)?;
+
+    // A command that reached this authority through another realm's route.
+    let mut routed = harness.context(&host);
+    routed.realm = Realm::HostedWeb;
+    let send = harness.envelope(Some(&hosted.session_id), chat("hi"))?;
+    harness.assert_rejected(&routed, send, ErrorCode::RealmMismatch)?;
+
+    // Commands that name the other realm.
+    let web_session = Harness::new(Realm::HostedWeb, Budgets::GENEROUS)?.create(&spare)?;
+    let credential = ReconnectCredential::new("a".repeat(64))?;
+    let unbound = harness.context(&spare);
+    let foreign = [
+        (
+            None,
+            ClientEvent::from(SessionCommand::Create(SessionCreate {
+                realm: Realm::HostedWeb,
+                display_name: RequestedDisplayName::new(GUEST_NAME),
+            })),
+        ),
+        (
+            None,
+            SessionCommand::Join(SessionJoin {
+                realm: Realm::HostedWeb,
+                pin: hosted.pin.clone(),
+                display_name: RequestedDisplayName::new(GUEST_NAME),
+            })
+            .into(),
+        ),
+        (
+            Some(&web_session.session_id),
+            SessionCommand::Reconnect(SessionReconnect {
+                realm: Realm::HostedWeb,
+                reconnect_credential: credential,
+            })
+            .into(),
+        ),
+    ];
+    for (session, event) in foreign {
+        let envelope = harness.envelope(session, event)?;
+        harness.assert_rejected(&unbound, envelope, ErrorCode::RealmMismatch)?;
+    }
+
+    // A hosted web session that reached this store is never acted on, even
+    // through a binding that names it.
+    let mut web = Harness::new(Realm::HostedWeb, Budgets::GENEROUS)?;
+    let leaked = web.create(&spare)?;
+    let session = web
+        .store
+        .session(&leaked.session_id)
+        .ok_or("missing hosted web session")?;
+    harness.store.insert(session);
+    let mut bound = harness.context(&spare);
+    bound.binding = ConnectionBinding::Participant {
+        session_id: leaked.session_id.clone(),
+        participant_id: leaked.host_id,
+    };
+    let send = harness.envelope(Some(&leaked.session_id), chat("hi"))?;
+    harness.assert_rejected(&bound, send, ErrorCode::RealmMismatch)?;
+    Ok(())
+}
+
+#[test]
+fn participants_interact_only_within_their_own_session() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host_a, host_b, requester) = (
+        connection(HOST)?,
+        connection(GUEST)?,
+        connection(REQUESTER)?,
+    );
+    let a = harness.create(&host_a)?;
+    let b = harness.create(&host_b)?;
+    let pending_on_b = join_request_id(&harness.join(&requester, &b.pin, GUEST_NAME)?)?;
+    let context = harness.context(&host_a);
+
+    // Addressing another session is refused without looking it up.
+    let send = harness.envelope(Some(&b.session_id), chat("hi"))?;
+    harness.assert_rejected(&context, send, ErrorCode::InvalidReconnectState)?;
+    let decide = harness.envelope(Some(&b.session_id), approve(&pending_on_b))?;
+    harness.assert_rejected(&context, decide, ErrorCode::InvalidReconnectState)?;
+
+    // Another session's join request is unknown in this session.
+    let decide = harness.envelope(Some(&a.session_id), approve(&pending_on_b))?;
+    harness.assert_rejected(&context, decide, ErrorCode::SessionUnavailable)?;
+
+    // A connection belongs to at most one session at a time.
+    let create = harness.envelope(
+        None,
+        SessionCommand::Create(SessionCreate {
+            realm: Realm::LocalNetwork,
+            display_name: RequestedDisplayName::new(HOST_NAME),
+        }),
+    )?;
+    harness.assert_rejected(&context, create, ErrorCode::InvalidReconnectState)?;
+    let join = harness.envelope(
+        None,
+        SessionCommand::Join(SessionJoin {
+            realm: Realm::LocalNetwork,
+            pin: b.pin.clone(),
+            display_name: RequestedDisplayName::new(HOST_NAME),
+        }),
+    )?;
+    harness.assert_rejected(&context, join, ErrorCode::InvalidReconnectState)?;
+
+    // A pending requester is not a participant.
+    let pending = harness.context(&requester);
+    let send = harness.envelope(Some(&b.session_id), chat("hi"))?;
+    harness.assert_rejected(&pending, send, ErrorCode::InvalidReconnectState)?;
+    Ok(())
+}
+
+#[test]
+fn forged_identity_role_and_ownership_claims_do_not_change_authorization() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest, requester) = (
+        connection(HOST)?,
+        connection(GUEST)?,
+        connection(REQUESTER)?,
+    );
+    let hosted = harness.create(&host)?;
+    let (guest_id, _) = harness.admit(&host, &guest, &hosted.pin)?;
+    let pending = join_request_id(&harness.join(&requester, &hosted.pin, GUEST_NAME)?)?;
+    let codec = JsonCodec::default();
+    let session = hosted.session_id.as_str();
+    let forged_host = hosted.host_id.as_str();
+    let mut frame = |event: &str, payload: &str| -> Result<ClientEnvelope, Box<dyn Error>> {
+        let request_id = RequestId::generate(&mut harness.request_ids)?;
+        let json = format!(
+            r#"{{"v":1,"type":"{event}","session":"{session}","request_id":"{request_id}","payload":{payload}}}"#
+        );
+        match codec.decode_client(json.as_bytes())? {
+            DecodeOutcome::Known(envelope) => Ok(envelope),
+            DecodeOutcome::Unknown(_) => Err("expected a known command".into()),
+        }
+    };
+    let forged_chat = frame(
+        "chat.send",
+        &format!(
+            r#"{{"content":"hi","sender_id":"{forged_host}","participant_id":"{forged_host}","sender_name":"{HOST_NAME}","role":"host"}}"#
+        ),
+    )?;
+    let forged_close = frame(
+        "session.close",
+        &format!(r#"{{"participant_id":"{forged_host}","role":"host"}}"#),
+    )?;
+    let forged_approval = frame(
+        "session.join_approve",
+        &format!(
+            r#"{{"join_request_id":"{}","participant_id":"{forged_host}","role":"host"}}"#,
+            pending.as_str()
+        ),
+    )?;
+    let plain_close = frame("session.close", "{}")?;
+
+    // Claimed sender fields are ignored; the message belongs to the
+    // participant bound to the sending connection.
+    let sent = harness.dispatch(&guest, forged_chat)?;
+    let [Delivery {
+        event: ServerEvent::Chat(ChatEvent::Sent(message)),
+        ..
+    }] = sent.deliveries.as_slice()
+    else {
+        return Err("expected chat.sent".into());
+    };
+    assert_eq!(message.sender_id, guest_id);
+    assert_eq!(message.sender_name.as_str(), GUEST_NAME);
+
+    // Sharing the host's display name grants nothing.
+    harness.send(&guest, rename(HOST_NAME))?;
+    let context = harness.context(&guest);
+    harness.assert_rejected(&context, forged_close, ErrorCode::HostRequired)?;
+    harness.assert_rejected(&context, forged_approval, ErrorCode::HostRequired)?;
+
+    // A participant identifier is accepted only on the connection that
+    // canonical state binds it to.
+    let mut claimed = harness.context(&guest);
+    claimed.binding = ConnectionBinding::Participant {
+        session_id: hosted.session_id.clone(),
+        participant_id: hosted.host_id.clone(),
+    };
+    harness.assert_rejected(&claimed, plain_close, ErrorCode::InvalidReconnectState)?;
+
+    // An unbound connection has no identity in any session.
+    let unbound = harness.context(&connection(SPARE)?);
+    let send = harness.envelope(Some(&hosted.session_id), chat("hi"))?;
+    harness.assert_rejected(&unbound, send, ErrorCode::InvalidReconnectState)?;
+    Ok(())
+}
+
+#[test]
+fn validation_stages_run_in_order() -> TestResult {
+    let budgets = Budgets {
+        messages: 1,
+        name_changes: 1,
+        ..Budgets::GENEROUS
+    };
+    let mut harness = Harness::new(Realm::LocalNetwork, budgets)?;
+    let host = connection(HOST)?;
+    let hosted = harness.create(&host)?;
+    // Spend the host's only message and only name change.
+    harness.send(&host, chat("hi"))?;
+    harness.send(&host, rename(NEW_NAME))?;
+    let game_id = GameId::parse(format!("gam_{:032x}", 7))?;
+    let game = || {
+        ClientEvent::from(GameCommand::Leave(GameLeave {
+            game_id: game_id.clone(),
+        }))
+    };
+
+    let unbound = harness.context(&connection(SPARE)?);
+    let mut routed = unbound.clone();
+    routed.realm = Realm::HostedWeb;
+    let bound = harness.context(&host);
+    let session = Some(&hosted.session_id);
+    let cases = [
+        // The route realm is checked before anything else.
+        (
+            &routed,
+            harness.envelope(session, game())?,
+            ErrorCode::RealmMismatch,
+        ),
+        // Unavailable families are refused before identity checks.
+        (
+            &unbound,
+            harness.envelope(session, game())?,
+            ErrorCode::FeatureUnavailable,
+        ),
+        // A command's realm is checked before the connection binding.
+        (
+            &bound,
+            harness.envelope(
+                None,
+                SessionCommand::Create(SessionCreate {
+                    realm: Realm::HostedWeb,
+                    display_name: RequestedDisplayName::new("bad name"),
+                }),
+            )?,
+            ErrorCode::RealmMismatch,
+        ),
+        // Identity is checked before limits and fields.
+        (
+            &unbound,
+            harness.envelope(session, chat(""))?,
+            ErrorCode::InvalidReconnectState,
+        ),
+        // Limits are checked before fields.
+        (
+            &bound,
+            harness.envelope(session, chat(""))?,
+            ErrorCode::RateLimited,
+        ),
+        (
+            &bound,
+            harness.envelope(session, rename("Bad Name"))?,
+            ErrorCode::NameChangeLimited,
+        ),
+    ];
+    for (context, envelope, expected) in cases {
+        harness.assert_rejected(context, envelope, expected)?;
+    }
+
+    // With budget left, the same invalid name fails the field check.
+    let mut fresh = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let fresh_host = fresh.create(&host)?;
+    let context = fresh.context(&host);
+    let invalid = fresh.envelope(Some(&fresh_host.session_id), rename("Bad Name"))?;
+    fresh.assert_rejected(&context, invalid, ErrorCode::InvalidDisplayName)?;
+    Ok(())
+}
+
+#[test]
+fn joins_spend_pin_attempts_before_revealing_anything() -> TestResult {
+    let budgets = Budgets {
+        pin_attempts: 1,
+        ..Budgets::GENEROUS
+    };
+    let mut harness = Harness::new(Realm::LocalNetwork, budgets)?;
+    let (host, requester, spare) = (
+        connection(HOST)?,
+        connection(REQUESTER)?,
+        connection(SPARE)?,
+    );
+    let hosted = harness.create(&host)?;
+    let wrong = other_pin(&hosted.pin)?;
+    let sessions = harness.store.snapshot();
+
+    // A wrong PIN spends the requester's only attempt.
+    assert_eq!(
+        code(harness.join(&requester, &wrong, GUEST_NAME)),
+        Some(ErrorCode::SessionUnavailable)
+    );
+    // Limits come before the name check and the PIN lookup, so even the
+    // correct PIN reveals nothing.
+    assert_eq!(
+        code(harness.join(&requester, &hosted.pin, "Bad Name")),
+        Some(ErrorCode::RateLimited)
+    );
+    // The name check comes before the PIN lookup.
+    assert_eq!(
+        code(harness.join(&spare, &wrong, "Bad Name")),
+        Some(ErrorCode::InvalidDisplayName)
+    );
+    assert_eq!(harness.store.snapshot(), sessions);
+    assert_eq!(harness.binding(&requester), ConnectionBinding::Unbound);
+    assert_eq!(harness.binding(&spare), ConnectionBinding::Unbound);
+    Ok(())
+}
+
+#[test]
+fn approval_is_undone_when_the_new_credential_cannot_be_issued() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, requester) = (connection(HOST)?, connection(REQUESTER)?);
+    let hosted = harness.create(&host)?;
+    let pending = join_request_id(&harness.join(&requester, &hosted.pin, GUEST_NAME)?)?;
+    let before = harness.observe();
+
+    // Enough random bytes for the participant identifier but not for its
+    // reconnect credential.
+    let mut random = LimitedRandom {
+        inner: TestRandom::new(7),
+        remaining: 16,
+    };
+    let context = harness.context(&host);
+    let envelope = harness.envelope(Some(&hosted.session_id), approve(&pending))?;
+    let result = harness.dispatcher.handle(
+        &harness.store,
+        &mut harness.limiters,
+        &mut random,
+        &context,
+        envelope,
+    );
+    assert_eq!(code(result), Some(ErrorCode::Internal));
+    assert_eq!(harness.observe(), before);
+
+    // The request is still pending and can be approved.
+    harness.send(&host, approve(&pending))?;
+    assert!(matches!(
+        harness.binding(&requester),
+        ConnectionBinding::Participant { .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn display_name_changes_keep_the_participant_identifier() -> TestResult {
+    let budgets = Budgets {
+        name_changes: 1,
+        ..Budgets::GENEROUS
+    };
+    let mut harness = Harness::new(Realm::LocalNetwork, budgets)?;
+    let (host, guest) = (connection(HOST)?, connection(GUEST)?);
+    let hosted = harness.create(&host)?;
+    let (guest_id, _) = harness.admit(&host, &guest, &hosted.pin)?;
+    let new_name = validate_display_name(NEW_NAME, &NamePolicy::DEFAULT)?;
+
+    let changed = harness.send(&guest, rename(NEW_NAME))?;
+    assert_valid_envelopes(&changed)?;
+    assert_eq!(
+        changed.deliveries,
+        vec![Delivery {
+            recipient: Recipient::Participants,
+            request_id: None,
+            event: ServerEvent::Identity(IdentityEvent::Updated(IdentityUpdated {
+                participant_id: guest_id.clone(),
+                display_name: new_name.clone(),
+            })),
+        }]
+    );
+    let session = harness
+        .store
+        .session(&hosted.session_id)
+        .ok_or("missing session")?;
+    let participant = session.participant(&guest_id).ok_or("missing guest")?;
+    assert_eq!(participant.display_name(), &new_name);
+    assert_eq!(participant.role(), ParticipantRole::Member);
+
+    let current = harness.send(&guest, IdentityCommand::Get(IdentityGet {}))?;
+    assert!(matches!(
+        current.deliveries.as_slice(),
+        [Delivery {
+            event: ServerEvent::Identity(IdentityEvent::Current(IdentityCurrent {
+                participant_id,
+                display_name,
+            })),
+            ..
+        }] if *participant_id == guest_id && *display_name == new_name
+    ));
+
+    // Rejected changes leave the session and budgets unchanged.
+    let host_context = harness.context(&host);
+    let invalid = harness.envelope(Some(&hosted.session_id), rename("calm otter"))?;
+    harness.assert_rejected(&host_context, invalid, ErrorCode::InvalidDisplayName)?;
+    let guest_context = harness.context(&guest);
+    let again = harness.envelope(Some(&hosted.session_id), rename(GUEST_NAME))?;
+    harness.assert_rejected(&guest_context, again, ErrorCode::NameChangeLimited)?;
+    Ok(())
+}
+
+#[test]
+fn game_and_transfer_commands_are_unavailable_and_create_no_state() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let host = connection(HOST)?;
+    let hosted = harness.create(&host)?;
+    let context = harness.context(&host);
+
+    let mut checked = 0;
+    for event in client_events()? {
+        if !matches!(
+            event.event_type().family(),
+            EventFamily::Game | EventFamily::Transfer
+        ) {
+            continue;
+        }
+        let envelope = harness.envelope(Some(&hosted.session_id), event)?;
+        harness.assert_rejected(&context, envelope, ErrorCode::FeatureUnavailable)?;
+        checked += 1;
+    }
+    // Five game commands and four transfer commands.
+    assert_eq!(checked, 9);
+    Ok(())
+}
+
+#[test]
+fn reconnection_rebinds_only_through_the_server_issued_credential() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest, spare) = (connection(HOST)?, connection(GUEST)?, connection(SPARE)?);
+    let hosted = harness.create(&host)?;
+    let (guest_id, credential) = harness.admit(&host, &guest, &hosted.pin)?;
+
+    // The guest's transport drops; the server records the grace period.
+    let reconnect_policy = harness.dispatcher.policies().reconnect;
+    harness
+        .store
+        .update(&hosted.session_id, |session| {
+            session.disconnect(&guest, &reconnect_policy, NOW)
+        })
+        .flatten()
+        .ok_or("guest should enter its grace period")?;
+    harness.bindings.remove(&guest);
+
+    let reconnect = |credential: &ReconnectCredential| SessionReconnect {
+        realm: Realm::LocalNetwork,
+        reconnect_credential: credential.clone(),
+    };
+    let unknown_session = SessionId::parse(format!("ses_{:032x}", 0xbeef))?;
+    let forged = ReconnectCredential::new("f".repeat(64))?;
+    let unbound = harness.context(&spare);
+    let bound = harness.context(&host);
+    let cases = [
+        (&unbound, Some(&hosted.session_id), reconnect(&forged)),
+        (&unbound, Some(&unknown_session), reconnect(&credential)),
+        (&bound, Some(&hosted.session_id), reconnect(&credential)),
+    ];
+    for (context, session, command) in cases {
+        let envelope = harness.envelope(session, SessionCommand::Reconnect(command))?;
+        harness.assert_rejected(context, envelope, ErrorCode::InvalidReconnectState)?;
+    }
+
+    let envelope = harness.envelope(
+        Some(&hosted.session_id),
+        SessionCommand::Reconnect(reconnect(&credential)),
+    )?;
+    let restored = harness.dispatch(&spare, envelope)?;
+    assert_valid_envelopes(&restored)?;
+    assert_eq!(
+        harness.binding(&spare),
+        ConnectionBinding::Participant {
+            session_id: hosted.session_id.clone(),
+            participant_id: guest_id.clone(),
+        }
+    );
+    assert!(matches!(
+        restored.deliveries.first().map(|delivery| &delivery.event),
+        Some(ServerEvent::Session(SessionEvent::Joined(joined)))
+            if joined.restored && joined.participant_id == guest_id
+    ));
+    Ok(())
+}
+
+#[test]
+fn rejection_departure_and_close_return_connections_to_unbound() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest, requester) = (
+        connection(HOST)?,
+        connection(GUEST)?,
+        connection(REQUESTER)?,
+    );
+    let hosted = harness.create(&host)?;
+    harness.admit(&host, &guest, &hosted.pin)?;
+    let join = harness.envelope(
+        None,
+        SessionCommand::Join(SessionJoin {
+            realm: Realm::LocalNetwork,
+            pin: hosted.pin.clone(),
+            display_name: RequestedDisplayName::new(GUEST_NAME),
+        }),
+    )?;
+    let join_request = join.request_id().cloned();
+    let pending = join_request_id(&harness.dispatch(&requester, join)?)?;
+
+    // The rejected requester hears back on its own request and is unbound.
+    let rejected = harness.send(
+        &host,
+        SessionCommand::RejectJoin(JoinDecision {
+            join_request_id: pending,
+        }),
+    )?;
+    assert_valid_envelopes(&rejected)?;
+    let notice = rejected.deliveries.first().ok_or("missing rejection")?;
+    assert!(matches!(
+        &notice.event,
+        ServerEvent::System(SystemEvent::Error(payload)) if payload.code() == ErrorCode::JoinRejected
+    ));
+    assert_eq!(
+        rejected.envelope_for(notice, &requester)?.request_id(),
+        join_request.as_ref()
+    );
+    assert_eq!(harness.binding(&requester), ConnectionBinding::Unbound);
+
+    let left = harness.send(&guest, SessionCommand::Leave(SessionLeave {}))?;
+    assert_valid_envelopes(&left)?;
+    assert_eq!(harness.binding(&guest), ConnectionBinding::Unbound);
+
+    let stale = harness.context(&host);
+    let closed = harness.send(&host, close())?;
+    assert_valid_envelopes(&closed)?;
+    assert_eq!(harness.binding(&host), ConnectionBinding::Unbound);
+    assert!(harness.store.snapshot().is_empty());
+
+    // A context issued before the close is refused once the session is gone.
+    let send = harness.envelope(Some(&hosted.session_id), chat("hi"))?;
+    harness.assert_rejected(&stale, send, ErrorCode::SessionClosed)?;
+    Ok(())
+}
+
+#[test]
+fn expired_sessions_reject_commands_before_the_sweep_runs() -> TestResult {
+    let mut harness = Harness::new(Realm::LocalNetwork, Budgets::GENEROUS)?;
+    let (host, guest) = (connection(HOST)?, connection(GUEST)?);
+    let hosted = harness.create(&host)?;
+    harness.admit(&host, &guest, &hosted.pin)?;
+    harness.now = harness
+        .store
+        .session(&hosted.session_id)
+        .ok_or("missing session")?
+        .expires_at();
+
+    let context = harness.context(&host);
+    for event in [
+        chat("late"),
+        rename(NEW_NAME),
+        IdentityCommand::Get(IdentityGet {}).into(),
+        SessionCommand::Leave(SessionLeave {}).into(),
+        close(),
+    ] {
+        let envelope = harness.envelope(Some(&hosted.session_id), event)?;
+        harness.assert_rejected(&context, envelope, ErrorCode::SessionClosed)?;
+    }
+    Ok(())
+}

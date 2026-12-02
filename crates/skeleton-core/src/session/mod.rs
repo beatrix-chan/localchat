@@ -29,7 +29,8 @@
 //!    participant, assigns the server message identifier, timestamp, and
 //!    sequence, and keeps only the newest [`ChatPolicy::history_capacity`]
 //!    messages. [`JoinApproved`] and [`Reconnection`] carry the retained
-//!    history as `chat.history`.
+//!    history as `chat.history`. [`Session::change_display_name`] accepts an
+//!    `identity.set` and broadcasts `identity.updated`.
 //! 6. [`Session::leave`], [`Session::close`], [`Session::expire`], and
 //!    [`Session::shut_down`] end participation. Ending a session marks it
 //!    closing, removes all participants and join requests, revokes every
@@ -45,6 +46,7 @@
 
 mod admission;
 mod chat;
+mod display_name;
 mod lifecycle;
 mod pin;
 mod plan;
@@ -64,6 +66,7 @@ pub use admission::{
     JoinRejection, JoinRequested, JoinRequester, SessionDirectory,
 };
 pub use chat::{ChatAccepted, ChatLimits, ChatPolicy, ChatSender};
+pub use display_name::{NameChangeRequest, NameChanged};
 pub use lifecycle::{Departure, ParticipantDeparture};
 pub use pin::generate_pin;
 pub use plan::{CleanupAction, ClosePlan, CloseReason, Delivery, Recipient};

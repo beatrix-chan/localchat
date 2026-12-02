@@ -1,5 +1,6 @@
 //! Application-independent domain foundation for LocalChat.
 
+pub mod authority;
 pub mod clock;
 pub mod error;
 pub mod identifier;
@@ -11,6 +12,10 @@ pub mod realm;
 pub mod secret;
 pub mod session;
 
+pub use authority::{
+    BindingUpdate, CommandContext, CommandDispatcher, CommandPolicies, ConnectionBinding,
+    SessionStore, Transition,
+};
 pub use clock::{Clock, ClockError, DeterministicClock, SystemClock, Timestamp, TimestampError};
 pub use error::{
     Capability, ChatError, ConfigurationError, DomainError, ErrorCause, FeatureUnavailable,
@@ -42,7 +47,7 @@ pub use session::{
     generate_pin, prepare_create, prepare_join, ChatAccepted, ChatLimits, ChatPolicy, ChatSender,
     CleanupAction, ClosePlan, CloseReason, CreateSession, CreatedSession, Delivery, Departure,
     Disconnection, JoinApproved, JoinAttempt, JoinRejection, JoinRequested, JoinRequester,
-    Participant, ParticipantConnection, ParticipantDeparture, PendingJoin, Recipient,
-    ReconnectLimits, ReconnectPolicy, Reconnection, Session, SessionDirectory, SessionLifecycle,
-    SessionLimits, SessionPolicy, SessionPolicyError,
+    NameChangeRequest, NameChanged, Participant, ParticipantConnection, ParticipantDeparture,
+    PendingJoin, Recipient, ReconnectLimits, ReconnectPolicy, Reconnection, Session,
+    SessionDirectory, SessionLifecycle, SessionLimits, SessionPolicy, SessionPolicyError,
 };
