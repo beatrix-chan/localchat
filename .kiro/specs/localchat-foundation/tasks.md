@@ -309,12 +309,12 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 - [x] 10. Checkpoint - Verify both independent core-capability work streams
   - Ensure each product independently passes identity, session, presence, and chat integration tests with only its relevant shared crates, ask the user if questions arise.
 
-- [ ] 11. Add PIN hardening and tic-tac-toe to each product independently
-  - [ ] 11.1 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat TUI
+- [x] 11. Add PIN hardening and tic-tac-toe to each product independently
+  - [x] 11.1 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat TUI
     - Wire pending join approval/rejection, capacity and rate outcomes, invitations, game controls, canonical game rendering, and chat-preserving game overlays into the TUI only.
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 8.9, 11.1, 11.2, 11.3, 11.11_
 
-  - [ ] 11.2 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat Web
+  - [x] 11.2 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat Web
     - Wire pending join approval/rejection, capacity and rate outcomes, invitations, accessible game controls, canonical game rendering, and narrow-screen chat access into the Web application only.
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 9.8, 11.1, 11.2, 11.3, 11.11_
 

@@ -183,6 +183,13 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut("Esc", "Back to message", C::Participants, Always, true),
     shortcut("Arrow keys", "Move", C::TicTacToe, Always, true),
     shortcut("Enter", "Place mark", C::TicTacToe, Always, true),
+    shortcut(
+        "0-8",
+        "Place mark in that cell",
+        C::TicTacToe,
+        Always,
+        false,
+    ),
     shortcut("Y", "Accept invitation", C::TicTacToe, Always, false),
     shortcut("N", "Decline invitation", C::TicTacToe, Always, false),
     shortcut("Tab", "Back to message", C::TicTacToe, Always, false),

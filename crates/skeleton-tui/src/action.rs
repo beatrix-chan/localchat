@@ -90,6 +90,9 @@ pub enum TuiAction {
     MoveGameCursor(GridMove),
     /// Place a mark at the tic-tac-toe cursor.
     PlaceMark,
+    /// Move the tic-tac-toe cursor to cell `0` through `8` and place a mark
+    /// there.
+    PlaceMarkAt(u8),
     /// Accept the incoming tic-tac-toe invitation.
     AcceptInvitation,
     /// Decline the incoming tic-tac-toe invitation.

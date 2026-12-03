@@ -129,9 +129,9 @@ pub fn help_sections(context: &HelpContext) -> Vec<HelpSection> {
             Feature::TicTacToe,
             context.tic_tac_toe,
             vec![
-                text("Select a participant and press Ctrl+G to invite them. The invited participant accepts or declines."),
-                text("Use the arrow keys to choose a cell and Enter to place your mark. The server checks every move, so a move can be rejected."),
-                text("Chat stays visible while the board is open."),
+                text("Select a participant in Participants and press Ctrl+G to invite them. When you are invited, press Ctrl+G to open the board, then Y to accept or N to decline."),
+                text("Use the arrow keys to choose a cell and Enter to place your mark, or press the cell number, 0 to 8. The server checks every move and decides the turn, wins, and draws, so a move can be rejected."),
+                text("The board shows the players' marks, whose turn it is, and the result. Chat stays visible while the board is open; Esc closes the board."),
             ],
         ),
         feature_section(

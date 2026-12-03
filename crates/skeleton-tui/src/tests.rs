@@ -758,3 +758,160 @@ fn the_open_board_keeps_chat_visible() -> TestResult {
     assert_eq!(model.focus(), Focus::Input);
     Ok(())
 }
+
+/// A model that sent `session.join` to a host and waits for an answer.
+fn joining() -> Result<TuiModel, Box<dyn std::error::Error>> {
+    let mut model = model_with(all_available())?;
+    model.handle_key(key(KeyCode::Enter));
+    model.handle_key(key(KeyCode::Char('j')));
+    type_text(&mut model, "192.168.1.20:8787");
+    model.handle_key(key(KeyCode::Tab));
+    type_text(&mut model, PIN);
+    model.handle_key(key(KeyCode::Enter));
+    Ok(model)
+}
+
+#[test]
+fn requesters_see_private_capacity_and_rate_limit_outcomes() -> TestResult {
+    use skeleton_core::{LimitError, LimitedOperation, UnavailableReason};
+    use std::time::Duration;
+
+    for (error, retry_hint) in [
+        (
+            DomainError::from(SessionError::Unavailable {
+                reason: UnavailableReason::IncorrectPin,
+            }),
+            false,
+        ),
+        (DomainError::from(SessionError::Full), false),
+        (
+            DomainError::from(LimitError::RateLimited {
+                operation: LimitedOperation::PinAttempt,
+                retry_after: Some(Duration::from_millis(2_500)),
+            }),
+            true,
+        ),
+    ] {
+        let mut model = joining()?;
+        let payload = error.to_payload(None);
+        let code = payload.code();
+        let effects = model.apply_server_event(ServerEvent::System(SystemEvent::Error(payload)));
+        assert!(
+            matches!(effects.as_slice(), [TuiEffect::CancelConnection]),
+            "{code:?}"
+        );
+        let Screen::Join(form) = model.screen() else {
+            return Err(format!("{code:?}: expected the join form").into());
+        };
+        assert!(form.pin().is_empty(), "{code:?}");
+        let status = model.status().ok_or("missing status")?;
+        assert_eq!(status.code(), Some(code));
+        assert_eq!(status.level(), StatusLevel::Error);
+        // Only the fixed safe message is shown, so nothing reveals whether
+        // the session exists or who is in it.
+        assert!(status.text().starts_with(code.safe_message()), "{code:?}");
+        assert_eq!(status.text().contains("Try again in 3 s."), retry_hint);
+    }
+    Ok(())
+}
+
+#[test]
+fn invited_participants_open_the_board_and_answer() -> TestResult {
+    use crate::test_support::invitation;
+    use skeleton_core::protocol::game::GameEvent;
+
+    let mut model = hosting(all_available())?;
+    let (own, other) = (participant(1)?, participant(2)?);
+    model.apply_server_event(ServerEvent::Game(GameEvent::Invited(invitation(
+        1, &other, &own,
+    )?)));
+    assert!(model
+        .status()
+        .is_some_and(|status| status.text().contains("invited you to Tic-tac-toe")));
+    assert!(!model.game_open());
+
+    model.handle_key(ctrl('g'));
+    assert!(model.game_open());
+    assert_eq!(model.focus(), Focus::Game);
+    let screen = draw(&mut model, 110, 30)?;
+    assert!(screen.contains("invited you"), "{screen}");
+    assert!(screen.contains("[Y] Accept"), "{screen}");
+
+    // Digits do nothing until a game is being played.
+    assert!(model.handle_key(key(KeyCode::Char('4'))).is_empty());
+    let effects = model.handle_key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::Send(ClientEvent::Game(GameCommand::Accept(reference)))]
+            if reference.invitation_id == crate::test_support::invitation_id(1)?
+    ));
+
+    model.apply_server_event(ServerEvent::Game(GameEvent::Invited(invitation(
+        2, &other, &own,
+    )?)));
+    let effects = model.handle_key(key(KeyCode::Char('n')));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::Send(ClientEvent::Game(GameCommand::Decline(_)))]
+    ));
+    Ok(())
+}
+
+#[test]
+fn cell_numbers_send_moves_and_concluded_games_allow_a_new_invitation() -> TestResult {
+    use crate::test_support::tic_tac_toe;
+    use skeleton_core::protocol::game::{GameEvent, GameMove, GameSnapshot, GameStatus};
+
+    let mut model = hosting(all_available())?;
+    model.set_terminal_size(120, 30);
+    let (own, other) = (participant(1)?, participant(2)?);
+    let game = tic_tac_toe(1, &own, &other)?;
+    model.apply_server_event(ServerEvent::Game(GameEvent::State(
+        GameSnapshot::TicTacToe(game.clone()),
+    )));
+    assert_eq!(model.focus(), Focus::Game);
+
+    let effects = model.handle_key(key(KeyCode::Char('7')));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::Send(ClientEvent::Game(GameCommand::Move(GameMove::TicTacToe(chosen))))]
+            if chosen.cell == 7 && chosen.game_id == game.game_id
+    ));
+    assert_eq!(model.game().cursor(), 7);
+    // The board changes only when the server sends canonical state.
+    assert_eq!(
+        model.game().active().map(|game| game.board),
+        Some([None; 9])
+    );
+
+    let mut finished = game;
+    finished.status = GameStatus::Drawn;
+    model.apply_server_event(ServerEvent::Game(GameEvent::Finished(
+        GameSnapshot::TicTacToe(finished),
+    )));
+    assert_eq!(
+        model.status().map(|status| status.text()),
+        Some("Tic-tac-toe: draw.")
+    );
+    let screen = draw(&mut model, 120, 30)?;
+    assert!(screen.contains("Draw"), "{screen}");
+    assert!(model.handle_key(key(KeyCode::Char('3'))).is_empty());
+
+    // Tab cycles Game, message field, Participants; Ctrl+G there invites
+    // again even though the concluded game is still shown.
+    model.handle_key(key(KeyCode::Tab));
+    model.handle_key(key(KeyCode::Tab));
+    assert_eq!(model.focus(), Focus::Participants);
+    model.handle_key(key(KeyCode::Down));
+    assert_eq!(
+        model.selected(),
+        Some(&RosterKey::Participant(other.clone()))
+    );
+    let effects = model.handle_key(ctrl('g'));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::Send(ClientEvent::Game(GameCommand::Invite(invite)))]
+            if invite.invitee_id == other
+    ));
+    Ok(())
+}

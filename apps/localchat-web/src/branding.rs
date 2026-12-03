@@ -7,7 +7,8 @@ use crate::assets::{APP_ENTRY_PATH, ICONS, SHELL_MODULE_BASE, STYLESHEET_PATH};
 use skeleton_core::Realm;
 use skeleton_server::{ValidatedConfig, EVENTS_PATH};
 use skeleton_web::{
-    realm_label, EndpointError, EndpointPaths, ServerDetail, ShellOptions, StylingPath, WebFeatures,
+    realm_label, Availability, EndpointError, EndpointPaths, ServerDetail, ShellOptions,
+    StylingPath, WebFeatures,
 };
 
 /// The realm every LocalChat Web server serves.
@@ -50,9 +51,13 @@ pub fn shell_options(config: &ValidatedConfig) -> Result<ShellOptions, EndpointE
     options.module_base = SHELL_MODULE_BASE.to_owned();
     options.entry_module = Some(APP_ENTRY_PATH.to_owned());
     options.icons = ICONS.iter().map(|icon| icon.link()).collect();
-    // Tic-tac-toe and file transfer are not integrated into LocalChat Web
-    // yet, so their actions stay visible but disabled.
-    options.features = WebFeatures::PLANNED;
+    // The shared server runs every game; the browser only renders canonical
+    // game state and sends commands. File transfer is not integrated yet,
+    // so its action stays visible but disabled.
+    options.features = WebFeatures {
+        tic_tac_toe: Availability::Available,
+        ..WebFeatures::PLANNED
+    };
     options.name_policy = policies.names;
     options.chat_display_limit = policies.chat.history_capacity();
     Ok(options)

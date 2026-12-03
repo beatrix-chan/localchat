@@ -33,7 +33,7 @@ use skeleton_core::{
 use skeleton_server::config::DEFAULT_LOCAL_PORT;
 use skeleton_server::{OsRandomSource, ValidatedConfig};
 use skeleton_tui::crossterm::event::Event;
-use skeleton_tui::features::Feature;
+use skeleton_tui::features::{Availability, Feature};
 use skeleton_tui::{
     render, ConnectionEvent, FeatureStatus, HostAddress, Screen, StatusLevel, StatusMessage,
     TimeDisplay, TuiAction, TuiConfig, TuiEffect, TuiModel,
@@ -80,6 +80,9 @@ pub fn tui_config(server: &ValidatedConfig, utc_offset_minutes: Option<i16>) -> 
     config.name_policy = policies.names;
     config.chat_capacity = policies.chat.history_capacity();
     config.message_max_bytes = policies.chat.max_message_bytes();
+    // The embedded server runs games; the model only renders canonical
+    // game state and sends commands.
+    config.features.tic_tac_toe = Availability::Available;
     if let Some(minutes) = utc_offset_minutes {
         config.time_display = TimeDisplay::FixedOffset(minutes);
     }
@@ -295,8 +298,9 @@ impl App {
             TuiEffect::CancelConnection => self.cancel().await,
             TuiEffect::Send(event) => self.send(event),
             TuiEffect::Disconnect => self.disconnect().await,
-            // Both features are planned, so the model does not ask for them;
-            // answer with the same notice in case it does.
+            // Nearby sessions and file transfer are planned, so the model
+            // does not ask for them; answer with the same notice in case it
+            // does.
             TuiEffect::SetNearbySessions(_) => self.not_available(Feature::NearbySessions),
             TuiEffect::OpenFileTransfer => self.not_available(Feature::FileTransfer),
         }

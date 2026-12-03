@@ -70,14 +70,24 @@ When the terminal is narrower than 66 columns, Participants folds away. Press <k
 | <kbd>^ Ctrl</kbd> <kbd>E</kbd> | Session, host only | End session |
 | <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> | Participants | Select |
 | <kbd>A</kbd> / <kbd>R</kbd> | Participants, host only | Approve or reject the selected join request |
+| <kbd>^ Ctrl</kbd> <kbd>G</kbd> | Session | Open or close the Tic-tac-toe board |
+| <kbd>^ Ctrl</kbd> <kbd>G</kbd> | Participants | Invite the selected participant to Tic-tac-toe |
+| Arrow keys, <kbd>Enter</kbd> | Tic-tac-toe | Move and place your mark |
+| <kbd>0</kbd> to <kbd>8</kbd> | Tic-tac-toe | Place your mark in that cell |
+| <kbd>Y</kbd> / <kbd>N</kbd> | Tic-tac-toe | Accept or decline an invitation |
+| <kbd>Esc</kbd> | Tic-tac-toe | Close the board |
 | <kbd>Esc</kbd> | Session | Dismiss the status, or go back |
 | <kbd>Y</kbd> or <kbd>Enter</kbd> / <kbd>N</kbd> or <kbd>Esc</kbd> | Confirmation | Confirm or cancel |
 
-<kbd>^ Ctrl</kbd> <kbd>G</kbd> (Tic-tac-toe) and <kbd>^ Ctrl</kbd> <kbd>F</kbd> (Files) are in the action bar but show "not available in this version" when pressed.
+<kbd>^ Ctrl</kbd> <kbd>F</kbd> (Files) is in the action bar but shows "not available in this version" when pressed.
+
+## Tic-tac-toe
+
+The board opens beside Chat on wide terminals and below Chat on narrow ones, so chat stays visible. See [Tic-tac-toe](@/user-manual/tic-tac-toe.md).
 
 ## Help
 
-Press <kbd>F1</kbd>, or **?** when you are not typing, for help inside the terminal. It covers shortcuts, display names, local network sessions, chat, and what each error category means. Help works without a network connection.
+Press <kbd>F1</kbd>, or **?** when you are not typing, for help inside the terminal. It covers shortcuts, display names, local network sessions, chat, Tic-tac-toe, and what each error category means. Help works without a network connection.
 
 ## Connection state
 
@@ -101,4 +111,4 @@ When a session ends, its chat, participants, and PIN are removed from memory.
 
 ## Not available in this version
 
-Tic-tac-toe, Nearby sessions, and file transfer are planned. Their shortcuts stay visible, help lists them, and pressing them shows a notice.
+Nearby sessions and file transfer are planned. Their shortcuts stay visible, help lists them, and pressing them shows a notice.

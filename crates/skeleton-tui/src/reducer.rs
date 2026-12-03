@@ -138,6 +138,7 @@ impl TuiModel {
             }
             TuiAction::MoveGameCursor(direction) => self.game.move_cursor(direction),
             TuiAction::PlaceMark => self.place_mark(&mut effects),
+            TuiAction::PlaceMarkAt(cell) => self.place_mark_at(cell, &mut effects),
             TuiAction::AcceptInvitation => self.answer_invitation(true, &mut effects),
             TuiAction::DeclineInvitation => self.answer_invitation(false, &mut effects),
         }
@@ -439,31 +440,37 @@ impl TuiModel {
         if self.unavailable(Feature::TicTacToe) {
             return;
         }
+        // From Participants, Ctrl+G invites the selected participant unless
+        // a game is being played. A concluded game does not block a new
+        // invitation. The server decides whether the participant can be
+        // invited.
+        let choosing = self.focus == Focus::Participants || self.modal == Some(Modal::Participants);
+        if choosing && !self.game.is_playing() {
+            if let Some(RosterKey::Participant(invitee)) = &self.selected {
+                effects.push(TuiEffect::Send(ClientEvent::Game(GameCommand::Invite(
+                    GameInvite {
+                        game: GameKind::TicTacToe,
+                        invitee_id: invitee.clone(),
+                    },
+                ))));
+                return;
+            }
+        }
         if self.game_open {
             self.game_open = false;
             self.focus = Focus::Input;
             return;
         }
-        if self.game.active().is_some() || self.game.incoming(&own).is_some() {
+        if self.game.active().is_some()
+            || self.game.incoming(&own).is_some()
+            || self.game.outgoing(&own).is_some()
+        {
             self.open_game();
             return;
         }
-        let invitee = match &self.selected {
-            // The server decides whether this participant can be invited.
-            Some(RosterKey::Participant(participant)) => participant.clone(),
-            _ => {
-                self.status = Some(StatusMessage::info(
-                    "Select another participant in Participants, then press Ctrl+G to invite them to Tic-tac-toe.",
-                ));
-                return;
-            }
-        };
-        effects.push(TuiEffect::Send(ClientEvent::Game(GameCommand::Invite(
-            GameInvite {
-                game: GameKind::TicTacToe,
-                invitee_id: invitee,
-            },
-        ))));
+        self.status = Some(StatusMessage::info(
+            "Select another participant in Participants, then press Ctrl+G to invite them to Tic-tac-toe.",
+        ));
     }
 
     pub(crate) fn open_game(&mut self) {
@@ -492,6 +499,16 @@ impl TuiModel {
                 cell: i64::from(cell),
             }),
         ))));
+    }
+
+    /// Selects `cell` and sends a move there. Does nothing unless a game is
+    /// being played; the server still decides whether the move is legal.
+    fn place_mark_at(&mut self, cell: u8, effects: &mut Vec<TuiEffect>) {
+        if self.unavailable(Feature::TicTacToe) || !self.game.is_playing() {
+            return;
+        }
+        self.game.select_cell(cell);
+        self.place_mark(effects);
     }
 
     fn incoming_invitation_shown(&self) -> bool {
