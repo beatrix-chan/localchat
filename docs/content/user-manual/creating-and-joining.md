@@ -2,7 +2,7 @@
 title = "Creating and joining"
 +++
 
-These steps are for LocalChat TUI. LocalChat Web is not built yet *(planned)*.
+These steps are for LocalChat TUI. For hosted web sessions in a browser, see [LocalChat Web](@/user-manual/localchat-web.md).
 
 ## Create session
 

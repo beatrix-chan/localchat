@@ -12,7 +12,9 @@ Plan (from `.kiro/steering/deployment.md`):
 - LAN discovery off. Strict limits. All state in memory.
 - Never deploy `apps/localchat-tui`.
 
-Variables: `PORT`, `LOCALCHAT_ENV`, `LOCALCHAT_BIND_ADDR`, `LOCALCHAT_PUBLIC_URL`, `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, and the `LOCALCHAT_MAX_*` limits. `skeleton-server` validates them; the full list is in `crates/skeleton-server/src/config/keys.rs`. Only LocalChat TUI uses them today, for its embedded server. `RUST_LOG` is not read *(planned)*.
+Variables: `PORT`, `LOCALCHAT_ENV`, `LOCALCHAT_BIND_ADDR`, `LOCALCHAT_PUBLIC_URL`, `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, and the `LOCALCHAT_MAX_*` limits. `skeleton-server` validates them; the full list is in `crates/skeleton-server/src/config/keys.rs`. LocalChat TUI reads them for its embedded server, and LocalChat Web for its service. `RUST_LOG` is not read *(planned)*.
+
+LocalChat Web already supports hosted mode: with `LOCALCHAT_ENV=demo` it requires `PORT`, binds `0.0.0.0`, keeps LAN discovery off, and applies the hosted limits. Create session works only with `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`. It does not serve `/docs/` yet *(planned)*.
 
 ## LocalChat TUI as a local binary
 

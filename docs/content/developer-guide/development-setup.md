@@ -32,15 +32,32 @@ To host for other devices on your network, add `--bind 0.0.0.0` (or your LAN add
 
 Both instances on one machine share the same saved display name file; duplicate names are allowed and shown with a short participant ID.
 
-`cargo run -p localchat-web` builds and exits at once: its `main` is still empty.
+## Run LocalChat Web
 
-## Release binary
+New hosted web sessions are off unless `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`, so turn it on to try Create session:
+
+```sh
+# macOS, Linux
+LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true cargo run -p localchat-web
+```
+
+```powershell
+# Windows PowerShell
+$env:LOCALCHAT_PUBLIC_SESSIONS_ENABLED = "true"; cargo run -p localchat-web
+```
+
+Open `http://127.0.0.1:8787/`. To try a session alone, use a second browser profile or a private window for the joiner, because both tabs of one profile share the saved display name. The server reads the same `LOCALCHAT_*` variables as LocalChat TUI; `LOCALCHAT_BIND_ADDR` and `PORT` change the listener, and `LOCALCHAT_ENV=demo` selects hosted mode, which requires `PORT` and binds `0.0.0.0`.
+
+The page loads daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr, so full styling needs internet access. Layout, focus outlines, and behavior come from `apps/localchat-web/style.css` and the embedded modules, which the server serves itself.
+
+## Release binaries
 
 ```sh
 cargo build --release -p localchat-tui
+cargo build --release -p localchat-web
 ```
 
-The binary is `target/release/localchat-tui` (`localchat-tui.exe` on Windows). It embeds its logo, so it needs no other files.
+The binaries are `target/release/localchat-tui` and `target/release/localchat-web` (`.exe` on Windows). Each embeds its own assets, so it needs no other files.
 
 ## Docs
 

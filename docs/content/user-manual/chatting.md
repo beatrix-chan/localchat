@@ -2,7 +2,7 @@
 title = "Chatting"
 +++
 
-These steps are for LocalChat TUI. LocalChat Web is not built yet *(planned)*.
+These steps are for LocalChat TUI. For chat in a browser, see [LocalChat Web](@/user-manual/localchat-web.md).
 
 - Type in the message field and press **Enter** to send. An empty message is not sent.
 - Messages appear in the order the host's server accepted them, with the sender's name and the time (UTC unless you start with `--utc-offset`).

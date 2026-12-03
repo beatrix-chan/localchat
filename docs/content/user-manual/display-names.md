@@ -31,4 +31,6 @@ LocalChat TUI saves your confirmed name on this device and offers it as "Your sa
 
 Delete the file to start with a new random name. A saved name that is no longer valid is replaced by a new random one.
 
+LocalChat Web offers the same choices as buttons and saves the confirmed name in your browser; see [LocalChat Web](@/user-manual/localchat-web.md).
+
 Changing your name inside a session is planned.

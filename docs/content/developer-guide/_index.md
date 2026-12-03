@@ -3,4 +3,4 @@ title = "Developer guide"
 sort_by = "weight"
 +++
 
-For contributors. Describes the code as it is today. Status: `skeleton-core`, `skeleton-server`, and `skeleton-tui` are built, and `apps/localchat-tui` runs local network sessions with chat. `skeleton-web` provides the reusable browser shell, but `apps/localchat-web` does not serve it yet and is still an empty `main`.
+For contributors. Describes the code as it is today. Status: the four shared crates are built. `apps/localchat-tui` runs local network sessions with chat, and `apps/localchat-web` serves the `skeleton-web` browser shell for hosted web sessions with chat. Render deployment is not set up yet.

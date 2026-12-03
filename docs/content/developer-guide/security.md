@@ -20,6 +20,16 @@ title = "Security"
 - The client accepts server messages up to 8 MiB and connects only with `ws://` to the shared events route. Typed host addresses cannot carry a scheme, path, query, or user information.
 - The app writes no logs to the terminal and installs no `tracing` subscriber.
 
+## LocalChat Web
+
+- Hosted web sessions run on the shared server in the LocalChat Web process, so the shared rules apply. New sessions need `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`.
+- The browser derives every URL from the page origin. It never authorizes an action; only server events change sessions, presence, or chat.
+- The only stored data is the confirmed display name in the browser's `localStorage`. Reconnect credentials stay in page memory.
+- The page sends a Content Security Policy: scripts and styles only from the origin and `https://cdn.jsdelivr.net`, connections only to the origin, no framing, no `<base>` or form targets. Inline styles are allowed for the Tailwind browser runtime.
+- Every response sets `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The DOM is updated with `textContent` only.
+- The CDN files are loaded without subresource integrity, because the tags follow the moving `daisyui@5` and `@tailwindcss/browser@4` versions. This is accepted for the public demo only.
+- No discovery route is mounted, and LAN discovery cannot be enabled for hosted web sessions.
+
 ## Rules for later code
 
 - Hosted web and local network realms never bridge.

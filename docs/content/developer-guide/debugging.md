@@ -15,6 +15,16 @@ curl http://127.0.0.1:8787/healthz
 
 Run a host and a joiner in two terminals on one machine to reproduce a session; see [Development setup](@/developer-guide/development-setup.md). The status line shows each typed error code, and **F1** explains the categories.
 
+## LocalChat Web
+
+LocalChat Web keeps Rocket's console log and installs no `tracing` subscriber. Debug builds log each request's method and path; release builds log only critical errors (Rocket's defaults). Startup errors, such as an invalid `LOCALCHAT_*` value or a port in use, print to standard error.
+
+```sh
+curl http://127.0.0.1:8787/healthz
+```
+
+In the browser's developer tools, the Network panel shows the WebSocket to `/api/events` and its JSON frames, and the Console shows Content Security Policy violations. `FEATURE_UNAVAILABLE` after Create session means `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` is not `true`.
+
 ## Tests
 
 Run one test with `cargo test -p localchat-tui <name>` or `cargo test -p skeleton-core <name>`, and see output with `-- --nocapture`.
