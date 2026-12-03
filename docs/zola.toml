@@ -53,6 +53,10 @@ title = "User Manual"
 section = "developer-guide/_index.md"
 title = "Developer Guide"
 
+[extra.devlab.collections.legal]
+section = "legal/_index.md"
+title = "Legal"
+
 [extra.devlab.navigation]
 links = [
     { name = "Home", path = "/" },

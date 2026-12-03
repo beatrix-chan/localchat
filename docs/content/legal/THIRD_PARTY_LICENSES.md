@@ -1,4 +1,9 @@
-# Third-party dependency license inventory
++++
+title = "Third-Party Licenses Inventory"
+weight = 3
++++
+
+*Last Updated: 3rd December 2026*
 
 This inventory records the dependency graph at the repository revision that supplied
 `Cargo.lock`. It covers the six workspace applications and libraries, plus every

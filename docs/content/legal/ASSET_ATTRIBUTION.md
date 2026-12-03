@@ -1,4 +1,9 @@
-# Asset provenance and attribution
++++
+title = "Assets provenance and attribution"
+weight = 2
++++
+
+*Last Updated: 3rd December 2026*
 
 This record covers every tracked brand asset in `/apps/localchat-web/assets`.
 
