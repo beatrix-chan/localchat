@@ -1,11 +1,47 @@
-@import "tailwindcss";
-@plugin "daisyui";
+/*
+ * LocalChat Web stylesheet.
+ *
+ * Loaded after the daisyUI 5 CDN stylesheet and the Tailwind CSS 4 browser
+ * runtime. The CDN build cannot run `@plugin`, so the themes use daisyUI's
+ * documented CDN form: plain custom properties under a `[data-theme]`
+ * selector. Dark is the default theme; `data-theme="light"` selects light.
+ */
 
-@plugin "daisyui/theme" {
-  name: "light";
-  default: false;
-  prefersdark: false;
-  color-scheme: "light";
+:root:not([data-theme]),
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-base-100: oklch(0% 0 0);
+  --color-base-200: oklch(20.7% 0.014 304.605);
+  --color-base-300: oklch(23.9% 0.016 307.712);
+  --color-base-content: oklch(100% 0 0);
+  --color-primary: oklch(59% 0.254 295.757);
+  --color-primary-content: oklch(100% 0.044 0);
+  --color-secondary: oklch(100% 0 262.881);
+  --color-secondary-content: oklch(0% 0 0);
+  --color-accent: oklch(52% 0.106 248.139);
+  --color-accent-content: oklch(100% 0.022 172.552);
+  --color-neutral: oklch(26.9% 0.019 303.324);
+  --color-neutral-content: oklch(98% 0 0);
+  --color-info: oklch(29.7% 0.053 266.883);
+  --color-info-content: oklch(70.5% 0.140 259.027);
+  --color-success: oklch(29.7% 0.053 182.200);
+  --color-success-content: oklch(70.5% 0.140 182.200);
+  --color-warning: oklch(37.4% 0.025 107.528);
+  --color-warning-content: oklch(85.8% 0.164 96.273);
+  --color-error: oklch(29.7% 0.053 0);
+  --color-error-content: oklch(70.5% 0.140 0);
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 2rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
   --color-base-100: oklch(96% 0.004 301.424);
   --color-base-200: oklch(93.4% 0.007 304.237);
   --color-base-300: oklch(85.8% 0.023 304.237);
@@ -36,37 +72,195 @@
   --noise: 1;
 }
 
-@plugin "daisyui/theme" {
-  name: "dark";
-  default: true;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: oklch(0% 0 0);
-  --color-base-200: oklch(20.7% 0.014 304.605);
-  --color-base-300: oklch(23.9% 0.016 307.712);
-  --color-base-content: oklch(100% 0 0);
-  --color-primary: oklch(59% 0.254 295.757);
-  --color-primary-content: oklch(100% 0.044 0);
-  --color-secondary: oklch(100% 0 262.881);
-  --color-secondary-content: oklch(0% 0 0);
-  --color-accent: oklch(52% 0.106 248.139);
-  --color-accent-content: oklch(100% 0.022 172.552);
-  --color-neutral: oklch(26.9% 0.019 303.324);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(29.7% 0.053 266.883);
-  --color-info-content: oklch(70.5% 0.140 259.027);
-  --color-success: oklch(29.7% 0.053 182.200);
-  --color-success-content: oklch(70.5% 0.140 182.200);
-  --color-warning: oklch(37.4% 0.025 107.528);
-  --color-warning-content: oklch(85.8% 0.164 96.273);
-  --color-error: oklch(29.7% 0.053 0);
-  --color-error-content: oklch(70.5% 0.140 0);
-  --radius-selector: 1rem;
-  --radius-field: 0.5rem;
-  --radius-box: 2rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
+/* Behavior that must not depend on a framework stylesheet. */
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.lc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.lc-skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -4rem;
+}
+
+.lc-skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Shell layout. The 768px breakpoint matches data-wide-min-width-px. */
+
+body {
+  margin: 0;
+  background-color: var(--color-base-100);
+  color: var(--color-base-content);
+}
+
+.lc-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.lc-header,
+.lc-main {
+  padding: 0.75rem 1rem;
+}
+
+.lc-status-area {
+  padding-inline: 1rem;
+}
+
+.lc-context,
+.lc-button-row,
+.lc-composer,
+.lc-actions ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lc-context-item:not(:last-child)::after {
+  content: "\00b7";
+  margin-inline-start: 0.5rem;
+}
+
+.lc-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.lc-screen,
+.lc-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+}
+
+.lc-session {
+  display: grid;
+  flex: 1;
+  gap: 0.75rem;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lc-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 16rem;
+}
+
+.lc-chat-log,
+.lc-list,
+.lc-participants-toggle,
+.lc-actions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lc-chat-log {
+  flex: 1;
+  min-height: 12rem;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-radius: var(--radius-field);
+  overflow-wrap: anywhere;
+}
+
+.lc-sidebar,
+.lc-game {
+  padding: 0.75rem;
+  border-radius: var(--radius-field);
+}
+
+.lc-participant,
+.lc-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding-block: 0.25rem;
+}
+
+.lc-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.5rem;
+  margin: 0;
+}
+
+.lc-details dd {
+  margin: 0;
+}
+
+.lc-composer .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lc-board {
+  display: grid;
+  grid-template-columns: repeat(3, 3.5rem);
+  gap: 0.25rem;
+}
+
+.lc-cell {
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+}
+
+@media (min-width: 768px) {
+  .lc-session {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    grid-template-areas:
+      "chat sidebar"
+      "chat game"
+      "composer composer"
+      "actions actions";
+    grid-template-rows: auto 1fr auto auto;
+  }
+
+  .lc-participants-toggle {
+    display: none;
+  }
+
+  .lc-chat {
+    grid-area: chat;
+  }
+
+  .lc-sidebar {
+    grid-area: sidebar;
+  }
+
+  .lc-game {
+    grid-area: game;
+  }
+
+  .lc-composer {
+    grid-area: composer;
+  }
+
+  .lc-actions {
+    grid-area: actions;
+  }
 }
