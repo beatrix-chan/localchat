@@ -227,7 +227,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ]* 6.7 Write property test for total mode-safe configuration
     - **Property 32: Configuration validation is total and mode-safe**
     - Generate environment maps with missing, valid, malformed, zero, and inconsistent values.
-    - **Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8**
+    - **Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9**
 
   - [ ]* 6.8 Write property test for diagnostic redaction
     - **Property 34: Diagnostic output redacts session content and secrets**
@@ -242,6 +242,20 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ]* 6.10 Add shared server integration tests
     - Exercise managed state, health, WebSocket decoding, unknown events, broadcast resynchronization, expiration, shutdown-client termination, and independent realm registries with Rocket's asynchronous test client.
     - _Requirements: 4.7, 5.9, 5.10, 17.11, 18.2_
+
+  - [x] 6.11 Enforce the WebSocket upgrade Origin policy
+    - Make `LOCALCHAT_PUBLIC_URL` required in hosted mode with a field-specific error, derive the normalized Public_Origin, and keep it optional in local mode; update existing hosted-mode test helpers and fixtures that omit it.
+    - Check `Origin` on both WebSocket upgrade routes (`/api/events` and `/api/sessions/<session>/events`) before upgrading: local mode accepts no Origin or a same-origin Origin (host and port match `Host`); hosted mode accepts only Public_Origin; everything else gets a plain 403, spends no rate-limit budget, and is not logged with its value.
+    - Add tests for allowed and rejected origins, including at minimum: a same-origin Origin is accepted in local mode; a cross-site Origin gets 403 in local mode; Origin `null` gets 403; a missing Origin is accepted in local mode but rejected (403) in hosted mode; the configured Public_Origin is accepted in hosted mode and a different origin gets 403; hosted configuration without `LOCALCHAT_PUBLIC_URL` fails with an error naming it.
+    - Update the developer guide and user manual pages that describe `LOCALCHAT_PUBLIC_URL`, WebSocket connections, or security to match; do not create or change `render.yaml`.
+    - _Requirements: 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.15, 18.3, 19.5, 19.9_
+
+  - [x] 6.12 Enforce the local-mode Host allowlist on WebSocket upgrades
+    - Add optional `LOCALCHAT_ALLOWED_HOSTS` parsing and validation (comma-separated DNS names, surrounding whitespace trimmed, lowercase-normalized, at most 32 entries, field-specific error naming the key without echoing the value) and reject a non-blank value in hosted mode.
+    - In local mode, require every upgrade on both routes (`/api/events` and `/api/sessions/<session>/events`) to carry exactly one `Host` whose host is an IPv4 literal, a bracketed IPv6 literal, `localhost` (exact, case-insensitive), or a configured name, in addition to the existing Origin rule; reject others with a plain 403 before upgrading, spending no budget, taking no task-tracker token, and never logging the Host value. Leave hosted-mode upgrade behavior unchanged.
+    - Add tests including at minimum: `Origin` and `Host` both `evil.example:8787` gets 403 in local mode; a missing Origin with a non-allowed Host gets 403 in local mode; IPv4, bracketed IPv6, and `localhost` Hosts are accepted; a configured name is accepted (case-insensitively) and `foo.localhost` is rejected; malformed `LOCALCHAT_ALLOWED_HOSTS` entries and setting it in hosted mode fail with an error naming the key; hosted-mode behavior is unchanged.
+    - Update the developer guide and user manual pages describing configuration, WebSocket connections, debugging 403s, and security; note that a TUI joining a local network session by host name needs that name in `LOCALCHAT_ALLOWED_HOSTS` on the host's server. Do not create or change `render.yaml`.
+    - _Requirements: 14.9, 14.10, 14.14, 14.15, 14.16, 14.17, 19.10, 19.11, 19.12, 19.13, 19.14, 19.15_
 
 - [x] 7. Checkpoint - Verify the shared foundation gate
   - Ensure all shared Core and server tests pass, ask the user if questions arise.
@@ -267,16 +281,16 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Test local-network hosting and joining, onboarding, presence, chat history, scrolling, required key actions, typed errors, narrow/wide layouts, offline help, and independence from Web workspace members.
     - _Requirements: 1.1, 2.7, 3.4, 6.3, 7.5, 7.8, 7.9, 8.1, 8.2, 8.4, 8.7, 17.9_
 
-- [ ] 9. Build the independent LocalChat Web core-capability work stream
-  - [ ] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
+- [x] 9. Build the independent LocalChat Web core-capability work stream
+  - [x] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
     - Build semantic HTML, responsive styling, and small JavaScript modules for onboarding, canonical event reduction, chat scrolling, participants, composer, actions, live statuses, focus, and origin-derived HTTP/WebSocket URLs.
     - First integrate the preferred daisyUI 5 and Tailwind CSS 4 jsDelivr tags with the existing `apps/localchat-web/style.css` theme.
     - If compatibility or loading issues remain after attempting a fix, simplify to a compatible CDN method such as Tailwind-only and adapt `style.css`; if no CDN framework method is reliable, remove the framework CDN tags and adapt `style.css` to plain CSS.
     - Keep `style.css` application-specific and small: include only used rules, do not vendor framework distributions or generated utility catalogs, and do not create duplicate theme stylesheets.
     - Keep game and file controls capability-gated. Use no JavaScript application framework, Node runtime, package manager, bundler, or frontend build pipeline, and keep semantic accessibility behavior independent of styling classes.
-    - _Requirements: 2.4, 2.8, 6.4, 7.8, 7.9, 9.1, 9.2, 9.3, 9.4, 9.6, 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 19.5, 19.7_
+    - _Requirements: 2.4, 2.8, 6.4, 7.8, 7.9, 9.1, 9.2, 9.3, 9.4, 9.6, 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 19.7_
 
-  - [ ] 9.2 Implement the LocalChat Web application shell and core flows
+  - [x] 9.2 Implement the LocalChat Web application shell and core flows
     - Compose only `skeleton-core`, `skeleton-server`, and `skeleton-web` for `Realm::HostedWeb`.
     - Implement browser-local name generation/preservation, hosted session flows, presence, chat, leave/end actions, required labels, Public demo identity, exact Isolation Notice, and existing favicon/touch-icon serving.
     - Do not import TUI code, assets, fixtures, or generated output and do not mount discovery behavior.
@@ -285,7 +299,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ]* 9.3 Write property test for browser endpoints and responsive state
     - **Property 18: Browser endpoint and responsive-state derivation is origin-safe**
     - Generate HTTP/HTTPS origins, authorities, paths, and viewport widths.
-    - **Validates: Requirements 9.3, 9.4, 18.3, 19.5, 19.7**
+    - **Validates: Requirements 9.3, 9.4, 18.3, 19.7**
 
   - [ ]* 9.4 Add LocalChat Web core integration tests
     - Test hosted-web creation/join, onboarding, presence, chat history, scroll behavior, semantic controls, focus, status announcements, icons, hosted/public-demo copy, exact isolation text, the selected styling path and stylesheet loading, focused stylesheet contents, styling-independent accessibility, and independence from TUI workspace members and Node frontend tooling.
@@ -457,6 +471,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 - [ ] 20. Add gated Render Public Demo configuration
   - [ ] 20.1 Implement hosted-mode startup and deployment configuration
     - After separate approval to create or change `render.yaml`, configure repository-root builds for LocalChat Web and Zola, start only LocalChat Web, bind to `0.0.0.0`, read `PORT`, disable discovery, and require explicit public-session enablement.
+    - Set `LOCALCHAT_PUBLIC_URL` in `render.yaml` to the Public Demo's HTTPS URL, because hosted mode does not start without it and uses its Public_Origin to authorize WebSocket upgrades.
     - Do not deploy the TUI, add Docker, or perform a live deployment.
     - In hosted mode with `LOCALCHAT_TRUSTED_PROXY=true`, read the client IP from the rightmost untrusted hop of Render's `X-Forwarded-For` header, falling back to the socket address when the header is missing or has no valid entry. With the setting absent or off, and always in local mode, use the socket address and ignore forwarding headers. The setting defaults to off, and `true` is rejected in local mode with a field-specific configuration error.
     - Key the WebSocket-connection, session-creation, PIN-attempt, and join rate-limit scopes by that client IP.
@@ -464,12 +479,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - _Requirements: 14.3, 18.1, 18.5, 18.6, 18.7, 18.9, 18.10, 18.14, 18.15, 18.16, 18.17, 19.8, 20.7_
 
   - [ ]* 20.2 Add hosted-mode configuration and restart tests
-    - Verify required binding and port behavior, health, origin-safe WebSockets, strict hosted limits, disabled discovery, explicit public-session enablement, cross-realm rejection, and empty state after service-state reconstruction.
+    - Verify required binding and port behavior, health, origin-safe WebSockets (upgrades accepted only from the configured Public_Origin, others refused with `403`, per Requirements 14.12 and 14.13), strict hosted limits, disabled discovery, explicit public-session enablement, cross-realm rejection, and empty state after service-state reconstruction.
+    - Verify that hosted mode refuses to start when `LOCALCHAT_ALLOWED_HOSTS` is set, with an error naming the key, and that hosted upgrades do not apply the local-mode Host allowlist.
     - Verify that hosted mode applies a strict session-creation limit and that an over-limit `session.create` returns a typed limit error and creates no session.
     - Verify that hosted mode applies a strict total session cap (`LOCALCHAT_MAX_SESSIONS`) and that `session.create` at the cap returns `CAPACITY_EXCEEDED` and creates no session.
     - Verify that spoofed `X-Forwarded-For` headers are ignored, and rate-limit scopes use the socket address, when `LOCALCHAT_TRUSTED_PROXY` is off and always in local mode.
     - Verify that with the setting on, client-supplied entries left of the rightmost untrusted hop cannot change the rate-limit scope, and a missing or malformed header falls back to the socket address.
-    - _Requirements: 14.1, 14.3, 14.4, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17_
+    - _Requirements: 14.1, 14.3, 14.4, 14.12, 14.13, 14.17, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17, 19.14_
 
 - [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -501,24 +517,26 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     { "id": 8, "tasks": ["4.3", "4.4", "4.5", "4.6", "4.7", "6.1", "6.2"] },
     { "id": 9, "tasks": ["6.3", "6.4", "6.5"] },
     { "id": 10, "tasks": ["6.6", "6.7", "6.8", "6.9", "6.10"] },
-    { "id": 11, "tasks": ["7"] },
-    { "id": 12, "tasks": ["8.1", "9.1"] },
-    { "id": 13, "tasks": ["8.2", "8.3", "9.2", "9.3"] },
-    { "id": 14, "tasks": ["8.4", "9.4"] },
-    { "id": 15, "tasks": ["10"] },
-    { "id": 16, "tasks": ["11.1", "11.2"] },
-    { "id": 17, "tasks": ["11.3", "11.4"] },
-    { "id": 18, "tasks": ["12"] },
-    { "id": 19, "tasks": ["13.1", "13.2", "14.1", "15.1"] },
-    { "id": 20, "tasks": ["13.3", "13.4", "14.2", "15.2", "15.3", "15.4", "16.1"] },
-    { "id": 21, "tasks": ["14.3", "14.4", "16.2", "16.3", "16.4"] },
-    { "id": 22, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
-    { "id": 23, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
-    { "id": 24, "tasks": ["18.3"] },
-    { "id": 25, "tasks": ["19"] },
-    { "id": 26, "tasks": ["20.1"] },
-    { "id": 27, "tasks": ["20.2"] },
-    { "id": 28, "tasks": ["21"] }
+    { "id": 11, "tasks": ["6.11"] },
+    { "id": 12, "tasks": ["6.12"] },
+    { "id": 13, "tasks": ["7"] },
+    { "id": 14, "tasks": ["8.1", "9.1"] },
+    { "id": 15, "tasks": ["8.2", "8.3", "9.2", "9.3"] },
+    { "id": 16, "tasks": ["8.4", "9.4"] },
+    { "id": 17, "tasks": ["10"] },
+    { "id": 18, "tasks": ["11.1", "11.2"] },
+    { "id": 19, "tasks": ["11.3", "11.4"] },
+    { "id": 20, "tasks": ["12"] },
+    { "id": 21, "tasks": ["13.1", "13.2", "14.1", "15.1"] },
+    { "id": 22, "tasks": ["13.3", "13.4", "14.2", "15.2", "15.3", "15.4", "16.1"] },
+    { "id": 23, "tasks": ["14.3", "14.4", "16.2", "16.3", "16.4"] },
+    { "id": 24, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
+    { "id": 25, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
+    { "id": 26, "tasks": ["18.3"] },
+    { "id": 27, "tasks": ["19"] },
+    { "id": 28, "tasks": ["20.1"] },
+    { "id": 29, "tasks": ["20.2"] },
+    { "id": 30, "tasks": ["21"] }
   ]
 }
 ```

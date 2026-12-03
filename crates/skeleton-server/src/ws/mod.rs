@@ -21,13 +21,40 @@
 //!   unknown identifier is accepted at upgrade, so the route reveals nothing
 //!   about which sessions exist.
 //!
+//! # Host and Origin checks
+//!
+//! Both routes check the `Host` and `Origin` headers before any other
+//! upgrade work ([`policy`]). The rule follows the deployment mode, not the
+//! product realm.
+//!
+//! - **Local mode** first requires exactly one well-formed `Host` header
+//!   whose host is an IPv4 literal, a bracketed IPv6 literal, `localhost`,
+//!   or a name in `LOCALCHAT_ALLOWED_HOSTS` ([`host`]). This applies with or
+//!   without an `Origin` and stops DNS rebinding. It then applies the
+//!   `Origin` rule ([`origin`]): no `Origin`, which is how terminal clients
+//!   connect, or an `Origin` whose host and port match the `Host` header.
+//! - **Hosted mode** accepts only an `Origin` equal to the Public_Origin
+//!   derived from `LOCALCHAT_PUBLIC_URL`, and does not check `Host`.
+//!
+//! Any other upgrade, including one from the opaque origin `null`, is
+//! answered with a plain `403 Forbidden` before the upgrade completes: no
+//! WebSocket opens, no `system.error` is sent, no rate-limit or connection
+//! budget is spent, and no task is tracked. The refusal is recorded as
+//! `connection.host_rejected` or `connection.origin_rejected` with its
+//! route, mode, and reason, never with the `Host` or `Origin` value.
+//!
+//! The HTTP layer below Rocket does not refuse a missing or repeated `Host`
+//! header on HTTP/1.1, so those requests reach the route and get its `403`
+//! as well.
+//!
 //! # Limits
 //!
 //! The WebSocket message and frame limits are set from
 //! [`SecurityLimits::max_frame_bytes`](crate::SecurityLimits::max_frame_bytes)
 //! before the upgrade completes, so an oversized message is refused before
-//! any decoding. Each upgrade spends one WebSocket-connection token from the
-//! peer's address scope. Over budget, the connection is upgraded, sent one
+//! any decoding. Each upgrade that passes the `Host` and `Origin` checks
+//! spends one WebSocket-connection token from the peer's address scope.
+//! Over budget, the connection is upgraded, sent one
 //! uncorrelated `system.error` with `RATE_LIMITED` or `CAPACITY_EXCEEDED`,
 //! and closed with close code 1013, so browser and terminal clients both
 //! see the typed limit error.
@@ -39,13 +66,19 @@
 //! closed with close code 1001 ("going away").
 
 pub(crate) mod connection;
+pub(crate) mod host;
+pub(crate) mod origin;
+mod policy;
 mod socket;
 
 #[cfg(test)]
 mod tests;
 
 use connection::RouteScope;
+use origin::HeaderValue;
+use policy::{check_upgrade, UpgradePolicy, UpgradeRejection};
 
+use crate::diagnostics::{self, Route};
 use crate::state::ServiceState;
 use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome, Request};
@@ -98,24 +131,81 @@ impl<'r> FromRequest<'r> for PeerAddress {
     }
 }
 
+/// The `Origin` and `Host` headers of an upgrade request, read raw so that
+/// a missing or repeated header stays visible to the policy.
+///
+/// The guard never fails; [`allow_upgrade`] applies the policy, so the
+/// route decides how a refusal is answered and recorded.
+pub(crate) struct UpgradeHeaders<'r> {
+    origin: HeaderValue<'r>,
+    host: HeaderValue<'r>,
+}
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for UpgradeHeaders<'r> {
+    type Error = Infallible;
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        let headers = request.headers();
+        Outcome::Success(Self {
+            origin: HeaderValue::of(headers, "Origin"),
+            host: HeaderValue::of(headers, "Host"),
+        })
+    }
+}
+
+/// Applies the `Host` and `Origin` policy for the server's deployment mode,
+/// and answers a refused upgrade with `403 Forbidden`.
+fn allow_upgrade(
+    service: &ServiceState,
+    headers: &UpgradeHeaders<'_>,
+    route: Route,
+) -> Result<(), Status> {
+    let config = service.config();
+    let policy = UpgradePolicy {
+        mode: config.mode(),
+        public_origin: config.public_origin(),
+        allowed_hosts: config.allowed_hosts(),
+    };
+    check_upgrade(policy, headers.origin, headers.host).map_err(|rejection| {
+        let (realm, mode) = (config.realm(), config.mode());
+        match rejection {
+            UpgradeRejection::Host(reason) => {
+                diagnostics::host_rejected(realm, mode, route, reason)
+            }
+            UpgradeRejection::Origin(reason) => {
+                diagnostics::origin_rejected(realm, mode, route, reason);
+            }
+        }
+        Status::Forbidden
+    })
+}
+
 /// `GET /api/events`: a connection that is not yet in a session.
 #[rocket::get("/api/events")]
 pub(crate) fn events(
     ws: WebSocket,
+    headers: UpgradeHeaders<'_>,
     peer: PeerAddress,
     state: &State<ServiceState>,
-) -> Channel<'static> {
-    upgrade(ws, state.inner().clone(), RouteScope::Any, peer)
+) -> Result<Channel<'static>, Status> {
+    allow_upgrade(state.inner(), &headers, Route::Events)?;
+    Ok(upgrade(ws, state.inner().clone(), RouteScope::Any, peer))
 }
 
 /// `GET /api/sessions/<session>/events`: a connection for one session.
+///
+/// The `Host` and `Origin` checks run before the session identifier is
+/// parsed, so a refused upgrade learns nothing about the identifier's form.
 #[rocket::get("/api/sessions/<session>/events")]
 pub(crate) fn session_events(
     session: &str,
     ws: WebSocket,
+    headers: UpgradeHeaders<'_>,
     peer: PeerAddress,
     state: &State<ServiceState>,
 ) -> Result<Channel<'static>, Status> {
+    allow_upgrade(state.inner(), &headers, Route::SessionEvents)?;
     let session_id = SessionId::parse(session).map_err(|_| Status::NotFound)?;
     Ok(upgrade(
         ws,

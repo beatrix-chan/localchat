@@ -10,6 +10,10 @@ name = "localchat-web"
 path = "src/main.rs"
 
 [dependencies]
+# Routes for the page, stylesheet, shell modules, and icons on top of the
+# shared server, and the process runtime that launches it.
+rocket.workspace = true
 skeleton-core = { path = "../../crates/skeleton-core" }
 skeleton-server = { path = "../../crates/skeleton-server" }
 skeleton-web = { path = "../../crates/skeleton-web" }
+thiserror.workspace = true

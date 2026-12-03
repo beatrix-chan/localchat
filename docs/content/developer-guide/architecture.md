@@ -9,9 +9,9 @@ title = "Architecture"
 | `crates/skeleton-core` | Protocol, identity, sessions, chat, games, rate limits, transfer rules. No Rocket, Ratatui or browser types. | Built |
 | `crates/skeleton-server` | Rocket application builder, `/healthz`, WebSocket routes, in-memory session registry, validated environment configuration, expiry and shutdown supervisor, redacted diagnostics. | Built |
 | `crates/skeleton-tui` | Shared Ratatui model, key map, reducers, layout, and widgets. No networking or product branding. | Built |
-| `crates/skeleton-web` | Shared web parts | Empty |
+| `crates/skeleton-web` | Shared browser shell: semantic HTML renderer, hand-written ES modules, origin-derived endpoints, responsive layout rule. No Rocket, theme values, or product branding. | Built |
 | `apps/localchat-tui` | Terminal app for local network sessions (depends on core, server, tui) | Built: display names, create, join, presence, chat, leave and end |
-| `apps/localchat-web` | Browser app (depends on core, server, web) | Empty `main` |
+| `apps/localchat-web` | Browser app for hosted web sessions (depends on core, server, web) | Built: display names, create, join, presence, chat, leave and end |
 
 The two apps do not depend on each other. Their session realms stay separate.
 
@@ -26,6 +26,27 @@ Clock and random source are injected, so tests are deterministic.
 `TuiModel` holds all terminal state: the display-name screen, Join session form, connection state, the session's canonical presence, bounded chat history with a scroll anchor, the message field, Tic-tac-toe view state, and the status line. `keymap::map_key` turns crossterm key events into `TuiAction` values. The model reduces actions, server events, and connection reports, and returns `TuiEffect` values. The application performs those effects: networking, the local server, secure random names, and saving the display name. `render` draws the model; the layout depends only on the frame size.
 
 The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Tic-tac-toe, Nearby sessions, and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on.
+
+## Inside `skeleton-web`
+
+`render_shell(&ShellOptions)` returns one HTML page. It has the display-name screen, the Create session and Join session screen, a waiting screen, and the session screen: header, Chat (`role="log"`), Participants and Server, a Tic-tac-toe panel, the composer, and the Session actions bar. It also has a `role="status"` region and a `role="alert"` region. The application supplies the product name, context labels, an optional notice, server details, icons, the stylesheet path, and the WebSocket route paths. Every application URL must be root-relative. Configuration reaches the browser as `data-*` attributes on `#localchat`, including Core's safe error messages, so the browser repeats no Core copy.
+
+`SHELL_MODULES` embeds the browser modules from `crates/skeleton-web/static/`. They are plain ES modules with no package manager, bundler, or build step. The application serves all of them under one base path.
+
+| Module | Role |
+| --- | --- |
+| `shell.js` | `mountShell(root, hooks)`: wires controls, owns the WebSocket, performs reducer effects, moves focus on screen changes, reconnects after 1, 2, 4, 8, and 16 seconds with `session.reconnect`. Hooks: `generateName`, `validateName`, `loadName`, `saveName`, `onFiles`. |
+| `start.js` | Default entry that mounts the shell with no hooks. |
+| `reducer.js` | Pure `reduce(state, input)` returning `{ state, effects }`. Handles every server event in the catalog; transfer events are ignored. A payload that does not match the protocol leaves state unchanged and shows the malformed-message error. |
+| `render.js` | Updates the DOM by key with `textContent` only, so focus and scroll position survive updates. |
+| `viewport.js` | Keeps following new messages at the bottom, or keeps the first visible message in place after the user scrolls up. |
+| `protocol.js` | Command envelopes with a `req_` request ID from `crypto.getRandomValues`. |
+| `connection.js` | One WebSocket carrying JSON text frames. |
+| `endpoints.js` | HTTP base is `window.location.origin`; WebSocket base maps `http` to `ws` and `https` to `wss`. |
+
+A chat draft is cleared only when the server answers its `request_id` with `chat.sent`; a typed error keeps the text. Tic-tac-toe and Files stay in the action bar with `aria-disabled="true"` and announce why while unavailable. Below 768 CSS pixels (`WIDE_LAYOUT_MIN_WIDTH_PX`) Participants collapse behind a `Participants` disclosure button.
+
+`StylingPath` picks the framework tags placed before the application stylesheet: daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr (default), Tailwind only, or none. Layout, `[hidden]`, focus outlines, and the visually hidden label class live in the application stylesheet, so they do not depend on the CDN.
 
 ## Inside `localchat-tui`
 
@@ -56,6 +77,34 @@ Create session starts the embedded server, then the app connects to it like any 
 
 A connection that drops inside a session is retried after 1, 2, 4, 8, and 15 seconds with `session.reconnect` and the credential from `session.created` or `session.joined`. `INVALID_RECONNECT_STATE` during these attempts is retried too, because the server may not yet have noticed the old connection close. After the last attempt the model shows the connection as lost.
 
+## Inside `localchat-web`
+
+The app composes the three shared crates for `Realm::HostedWeb` only. It has no dependency on `localchat-tui` or `skeleton-tui` and uses only its own assets. `web::build` refuses a configuration for another realm.
+
+| Module | Role |
+| --- | --- |
+| `main` | Validates the `LOCALCHAT_*` configuration, builds the app, and launches Rocket. Errors print to standard error. |
+| `branding` | Product copy: `LocalChat Web`, `Hosted web session`, `Public demo`, the isolation notice, and the Server details. Builds `ShellOptions`, taking the name and chat limits from the server's Core policies. |
+| `assets` | Embedded files and the `StaticFile` responder with `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and, for the page, a Content Security Policy. |
+| `web` | Builds the shared `skeleton-server` app and mounts the routes below. |
+
+| Route | Serves |
+| --- | --- |
+| `GET /` | The shell, rendered once at startup |
+| `GET /style.css` | `apps/localchat-web/style.css` |
+| `GET /assets/shell/<module>` | The `skeleton-web` modules |
+| `GET /assets/app/app.js` | `apps/localchat-web/static/app.js`, the entry module |
+| `GET /assets/app/names.js` | Core's curated adjective and animal lists, rendered once at startup |
+| `GET /favicon.ico`, `/favicon-{16,32,64,96,128}.svg`, `/apple-touch-icon.png` | The existing icons in `apps/localchat-web/assets/` |
+
+`/healthz` and the WebSocket routes come from `skeleton-server`. No discovery route is mounted, and the configuration rejects `LOCALCHAT_DISCOVERY_ENABLED=true` for hosted web sessions. A discovery event sent over the WebSocket is not a supported event, so the server answers `FEATURE_UNAVAILABLE`.
+
+`app.js` mounts the shell with four hooks. `generateName` draws `<adjective>-<animal>-<NN>` in the browser with `crypto.getRandomValues`, using the words from `names.js` and the same per-byte rejection sampling as Core's `generate_display_name`. `validateName` checks the length and the `a-z`, `0-9`, `-` rule for an early hint; the server validates every name again with Core. `loadName` and `saveName` keep the confirmed name in `localStorage` under `localchat-web.display-name`.
+
+The generation step is a JavaScript port, not Core's Rust code, because running Core in the browser would need a WebAssembly build, which needs approval. Only the sampling is ported; the word lists come from Core at run time.
+
+The Content Security Policy allows scripts and styles from the page origin and `https://cdn.jsdelivr.net`, inline styles (the Tailwind browser runtime writes `<style>` elements), images from the origin and `data:` URLs (daisyUI's noise texture), and connections only to the page origin.
+
 ## Rules
 
-The server is the authority for sessions and games. Shared logic stays in `crates/`. Third-party crates used so far: `serde`, `serde_json`, `subtle`, `thiserror` (core); `getrandom`, `rocket`, `rocket_ws`, `tokio`, `tokio-util`, `tracing` (server); `ratatui`, with its re-exported `crossterm` backend (TUI); `clap`, `tokio-tungstenite`, and `futures-util`, plus the workspace's `ratatui`, `rocket`, `tokio`, and `thiserror` (LocalChat TUI). `tokio-tungstenite` and `futures-util` are the versions `rocket_ws` already builds.
+The server is the authority for sessions and games. Shared logic stays in `crates/`. Third-party crates used so far: `serde`, `serde_json`, `subtle`, `thiserror` (core); `getrandom`, `rocket`, `rocket_ws`, `tokio`, `tokio-util`, `tracing` (server); `ratatui`, with its re-exported `crossterm` backend (TUI); `thiserror` (web); `clap`, `tokio-tungstenite`, and `futures-util`, plus the workspace's `ratatui`, `rocket`, `tokio`, and `thiserror` (LocalChat TUI); the workspace's `rocket` and `thiserror` (LocalChat Web). `tokio-tungstenite` and `futures-util` are the versions `rocket_ws` already builds.

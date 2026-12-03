@@ -271,7 +271,11 @@ impl Fixture {
 fn frame_limits_follow_the_configured_message_limit() -> TestResult {
     let hosted = config(
         Realm::HostedWeb,
-        &[(keys::ENV, "demo"), (keys::PORT, "10000")],
+        &[
+            (keys::ENV, "demo"),
+            (keys::PORT, "10000"),
+            (keys::PUBLIC_URL, "https://localchat-web.onrender.com"),
+        ],
     )?;
     for config in [config(Realm::LocalNetwork, &[])?, hosted] {
         let max = config.limits().max_frame_bytes();

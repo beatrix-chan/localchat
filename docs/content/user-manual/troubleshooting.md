@@ -10,6 +10,16 @@ These answers are for LocalChat TUI.
 - Check that both devices are on the same network and that the joining person typed your address and port, such as `192.168.1.20:8787`.
 - A firewall may block the port. Allow LocalChat TUI, or the port you chose with `--port`, on private networks.
 
+## Joining by device name fails
+
+If joining with an address such as `laptop.local:8787` reports "… did not answer as a LocalChat TUI server." while joining with the host's IP address works, the host's server refused the name. It accepts IP addresses and `localhost`, and other names only when they are listed, which protects it from web pages that try to reach it through a look-alike name. Either type the host's IP address, or have the host quit and start again with the name listed:
+
+```sh
+LOCALCHAT_ALLOWED_HOSTS=laptop.local localchat-tui --bind 0.0.0.0 create
+```
+
+On Windows PowerShell, run `$env:LOCALCHAT_ALLOWED_HOSTS = "laptop.local"` first. Separate several names with commas. Ports, `http://`, and IP addresses are not allowed in the list.
+
 ## "Port 8787 is already in use"
 
 Another program, or another LocalChat TUI that is hosting, uses the port. Close it or start with another port, such as `--port 8788`. Joining people then type that port.

@@ -14,7 +14,10 @@ mod ws;
 mod tests;
 
 pub use clock::{MonotonicClock, SystemMonotonicClock};
-pub use config::{DeploymentMode, PathConfig, PublicUrl, SecurityLimits, ValidatedConfig};
+pub use config::{
+    AllowedHostNames, DeploymentMode, PathConfig, PublicUrl, SecurityLimits, ValidatedConfig,
+    WebOrigin,
+};
 pub use random::OsRandomSource;
 pub use registry::{
     CommandStore, Committed, ConnectionUpdate, Effects, RegistryError, RegistryOptions, Resync,

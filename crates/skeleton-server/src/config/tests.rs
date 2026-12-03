@@ -15,6 +15,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const HOSTED: (&str, &str) = (keys::ENV, "demo");
 const RENDER_PORT: (&str, &str) = (keys::PORT, "10000");
+const RENDER_URL: (&str, &str) = (keys::PUBLIC_URL, "https://localchat-web.onrender.com");
 
 fn load(realm: Realm, pairs: &[(&str, &str)]) -> Result<ValidatedConfig, ConfigurationError> {
     let values: BTreeMap<String, String> = pairs
@@ -24,8 +25,10 @@ fn load(realm: Realm, pairs: &[(&str, &str)]) -> Result<ValidatedConfig, Configu
     ValidatedConfig::from_lookup(realm, &|key| values.get(key).cloned())
 }
 
+/// Loads a hosted configuration with the required port and public URL.
+/// Later pairs replace earlier ones, so `pairs` can override either.
 fn hosted(pairs: &[(&str, &str)]) -> Result<ValidatedConfig, ConfigurationError> {
-    let mut all = vec![HOSTED, RENDER_PORT];
+    let mut all = vec![HOSTED, RENDER_PORT, RENDER_URL];
     all.extend_from_slice(pairs);
     load(Realm::HostedWeb, &all)
 }
@@ -160,11 +163,134 @@ fn hosted_mode_binds_all_interfaces_on_port_and_applies_hosted_limits() -> TestR
 
 #[test]
 fn hosted_mode_requires_port_all_interfaces_and_the_hosted_web_realm() {
-    assert_rejects(load(Realm::HostedWeb, &[HOSTED]), keys::PORT);
+    assert_rejects(load(Realm::HostedWeb, &[HOSTED, RENDER_URL]), keys::PORT);
     for address in ["127.0.0.1", "192.168.1.10", "::", "::1"] {
         assert_rejects(hosted(&[(keys::BIND_ADDR, address)]), keys::BIND_ADDR);
     }
-    assert_rejects(load(Realm::LocalNetwork, &[HOSTED, RENDER_PORT]), keys::ENV);
+    assert_rejects(
+        load(Realm::LocalNetwork, &[HOSTED, RENDER_PORT, RENDER_URL]),
+        keys::ENV,
+    );
+}
+
+#[test]
+fn hosted_mode_requires_a_public_url_and_derives_its_public_origin() -> TestResult {
+    let missing = load(Realm::HostedWeb, &[HOSTED, RENDER_PORT]);
+    assert_rejects(missing.clone(), keys::PUBLIC_URL);
+    let message = missing.err().map(|error| error.to_string());
+    assert!(
+        message
+            .as_deref()
+            .is_some_and(|message| message.contains("LOCALCHAT_PUBLIC_URL")
+                && message.contains("required in hosted mode")),
+        "{message:?}"
+    );
+    assert_rejects(hosted(&[(keys::PUBLIC_URL, "")]), keys::PUBLIC_URL);
+
+    let config = hosted(&[(
+        keys::PUBLIC_URL,
+        "https://LocalChat-Web.onrender.com:443/demo/",
+    )])?;
+    let origin = config.public_origin().ok_or("expected a Public_Origin")?;
+    assert_eq!(origin.to_string(), "https://localchat-web.onrender.com");
+    assert_eq!(origin.port(), 443);
+    assert_eq!(
+        config.public_url().map(super::PublicUrl::origin),
+        Some(origin)
+    );
+    Ok(())
+}
+
+#[test]
+fn local_mode_validates_with_or_without_a_public_url() -> TestResult {
+    for realm in Realm::ALL {
+        let without = load(realm, &[])?;
+        assert_eq!(without.public_url(), None);
+        assert_eq!(without.public_origin(), None);
+        let with = load(realm, &[(keys::PUBLIC_URL, "http://192.168.1.42:8787/")])?;
+        assert_eq!(
+            with.public_origin().map(ToString::to_string).as_deref(),
+            Some("http://192.168.1.42:8787")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn local_mode_reads_optional_allowed_host_names() -> TestResult {
+    for realm in Realm::ALL {
+        assert!(load(realm, &[])?.allowed_hosts().is_empty());
+        for blank in ["", "  ", "\t"] {
+            let config = load(realm, &[(keys::ALLOWED_HOSTS, blank)])?;
+            assert!(config.allowed_hosts().is_empty(), "{blank:?}");
+        }
+        let config = load(
+            realm,
+            &[(keys::ALLOWED_HOSTS, " Laptop.Local ,desk-01.lan")],
+        )?;
+        let names: Vec<&str> = config.allowed_hosts().iter().collect();
+        assert_eq!(names, ["desk-01.lan", "laptop.local"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn malformed_allowed_hosts_fail_without_echoing_the_value() {
+    let too_many = (0..=super::MAX_ALLOWED_HOSTS)
+        .map(|n| format!("s3cr3t{n}.lan"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let long_label = format!("{}.lan", "s3cr3t".repeat(11));
+    for value in [
+        "s3cr3t.lan:8787",
+        "http://s3cr3t.lan",
+        "s3cr3t.lan/path",
+        "*.s3cr3t.lan",
+        "192.168.1.42",
+        "[::1]",
+        "s3cr3t.lan.",
+        "-s3cr3t.lan",
+        "s3cr3t-.lan",
+        "s3cr3t.lan,,other.lan",
+        long_label.as_str(),
+        too_many.as_str(),
+    ] {
+        let outcome = load(Realm::LocalNetwork, &[(keys::ALLOWED_HOSTS, value)]);
+        assert_rejects(outcome.clone(), keys::ALLOWED_HOSTS);
+        let message = outcome.err().map(|error| error.to_string());
+        assert!(
+            message.as_deref().is_some_and(|message| {
+                message.contains("LOCALCHAT_ALLOWED_HOSTS")
+                    && !message.contains("s3cr3t")
+                    && !message.contains("192.168")
+            }),
+            "{message:?}"
+        );
+    }
+}
+
+#[test]
+fn hosted_mode_refuses_allowed_host_names() -> TestResult {
+    for blank in ["", "   "] {
+        assert!(hosted(&[(keys::ALLOWED_HOSTS, blank)])?
+            .allowed_hosts()
+            .is_empty());
+    }
+    for value in ["s3cr3t.lan", "localchat-web.onrender.com", " , "] {
+        let outcome = hosted(&[(keys::ALLOWED_HOSTS, value)]);
+        assert_rejects(outcome.clone(), keys::ALLOWED_HOSTS);
+        let message = outcome.err().map(|error| error.to_string());
+        assert!(
+            message.as_deref().is_some_and(|message| {
+                message.contains("LOCALCHAT_ALLOWED_HOSTS")
+                    && message.contains("hosted mode")
+                    && !message.contains("s3cr3t")
+                    && !message.contains("onrender")
+            }),
+            "{message:?}"
+        );
+    }
+    Ok(())
 }
 
 #[test]
@@ -432,7 +558,7 @@ fn malformed_mode_listener_url_and_flags_are_rejected_by_field() {
 }
 
 #[test]
-fn public_url_is_optional_metadata_and_hosted_mode_requires_https() -> TestResult {
+fn public_url_is_optional_in_local_mode_and_hosted_mode_requires_https() -> TestResult {
     let local = load(
         Realm::HostedWeb,
         &[(keys::PUBLIC_URL, "http://192.168.1.42:8787")],
@@ -579,7 +705,9 @@ fn file_transfer_requires_an_absolute_temporary_directory() -> TestResult {
 #[test]
 fn errors_never_contain_supplied_values() {
     for (index, key) in keys::ALL.iter().enumerate() {
-        let secret = format!("s3cr3t-sentinel-{index}");
+        // The underscore keeps the sentinel from being a valid host name for
+        // LOCALCHAT_ALLOWED_HOSTS, so every key rejects it.
+        let secret = format!("s3cr3t_sentinel-{index}");
         let url_secret = format!("https://user:{secret}@example.org/?token={secret}");
         for value in [secret.as_str(), url_secret.as_str()] {
             match load(Realm::LocalNetwork, &[(key, value)]) {
@@ -622,6 +750,7 @@ fn built_in_limits_cover_every_numeric_key_and_hosted_values_are_stricter() {
         keys::ENV,
         keys::BIND_ADDR,
         keys::PUBLIC_URL,
+        keys::ALLOWED_HOSTS,
         keys::DISCOVERY_ENABLED,
         keys::PUBLIC_SESSIONS_ENABLED,
         keys::FILE_TRANSFER_ENABLED,
