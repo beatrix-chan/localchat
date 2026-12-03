@@ -268,7 +268,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - _Requirements: 1.1, 2.7, 3.4, 6.3, 7.5, 7.8, 7.9, 8.1, 8.2, 8.4, 8.7, 17.9_
 
 - [ ] 9. Build the independent LocalChat Web core-capability work stream
-  - [ ] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
+  - [x] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
     - Build semantic HTML, responsive styling, and small JavaScript modules for onboarding, canonical event reduction, chat scrolling, participants, composer, actions, live statuses, focus, and origin-derived HTTP/WebSocket URLs.
     - First integrate the preferred daisyUI 5 and Tailwind CSS 4 jsDelivr tags with the existing `apps/localchat-web/style.css` theme.
     - If compatibility or loading issues remain after attempting a fix, simplify to a compatible CDN method such as Tailwind-only and adapt `style.css`; if no CDN framework method is reliable, remove the framework CDN tags and adapt `style.css` to plain CSS.
