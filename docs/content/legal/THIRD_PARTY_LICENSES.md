@@ -1,6 +1,6 @@
 +++
 title = "Third-Party Licenses Inventory"
-weight = 3
+weight = 5
 +++
 
 *Last Updated: 3rd December 2026*

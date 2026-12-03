@@ -1,6 +1,6 @@
 +++
 title = "Assets provenance and attribution"
-weight = 2
+weight = 3
 +++
 
 *Last Updated: 3rd December 2026*

@@ -1,4 +1,7 @@
-# LocalSend Declaration
++++
+title = "LocalSend Declaration"
+weight = 2
++++
 
 LocalChat is inspired by LocalSend, an open-source cross-platform file-sharing application.
 
