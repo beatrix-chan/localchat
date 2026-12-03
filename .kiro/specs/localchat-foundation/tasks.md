@@ -267,7 +267,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Test local-network hosting and joining, onboarding, presence, chat history, scrolling, required key actions, typed errors, narrow/wide layouts, offline help, and independence from Web workspace members.
     - _Requirements: 1.1, 2.7, 3.4, 6.3, 7.5, 7.8, 7.9, 8.1, 8.2, 8.4, 8.7, 17.9_
 
-- [ ] 9. Build the independent LocalChat Web core-capability work stream
+- [x] 9. Build the independent LocalChat Web core-capability work stream
   - [x] 9.1 Implement reusable Web shell, reducer, endpoint helpers, and responsive controls
     - Build semantic HTML, responsive styling, and small JavaScript modules for onboarding, canonical event reduction, chat scrolling, participants, composer, actions, live statuses, focus, and origin-derived HTTP/WebSocket URLs.
     - First integrate the preferred daisyUI 5 and Tailwind CSS 4 jsDelivr tags with the existing `apps/localchat-web/style.css` theme.
@@ -276,7 +276,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Keep game and file controls capability-gated. Use no JavaScript application framework, Node runtime, package manager, bundler, or frontend build pipeline, and keep semantic accessibility behavior independent of styling classes.
     - _Requirements: 2.4, 2.8, 6.4, 7.8, 7.9, 9.1, 9.2, 9.3, 9.4, 9.6, 9.9, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 19.5, 19.7_
 
-  - [ ] 9.2 Implement the LocalChat Web application shell and core flows
+  - [x] 9.2 Implement the LocalChat Web application shell and core flows
     - Compose only `skeleton-core`, `skeleton-server`, and `skeleton-web` for `Realm::HostedWeb`.
     - Implement browser-local name generation/preservation, hosted session flows, presence, chat, leave/end actions, required labels, Public demo identity, exact Isolation Notice, and existing favicon/touch-icon serving.
     - Do not import TUI code, assets, fixtures, or generated output and do not mount discovery behavior.
