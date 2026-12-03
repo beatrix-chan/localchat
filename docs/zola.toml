@@ -2,6 +2,7 @@
 base_url = "https://localchat-web.onrender.com/docs/"
 title = "LocalChat"
 description = "LocalChat documentation"
-compile_sass = false
+theme = "devlab-theme"
+compile_sass = true
 build_search_index = false
 generate_feeds = false
