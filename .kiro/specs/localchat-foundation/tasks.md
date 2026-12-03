@@ -306,7 +306,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Do not retain or test unused fallback implementations once a reliable styling path is selected.
     - _Requirements: 1.2, 1.4, 1.7, 2.8, 3.5, 6.4, 7.5, 7.8, 7.9, 9.1, 9.2, 9.5, 9.10, 9.11, 9.12, 9.13, 9.14, 9.15, 17.10, 17.16_
 
-- [ ] 10. Checkpoint - Verify both independent core-capability work streams
+- [x] 10. Checkpoint - Verify both independent core-capability work streams
   - Ensure each product independently passes identity, session, presence, and chat integration tests with only its relevant shared crates, ask the user if questions arise.
 
 - [ ] 11. Add PIN hardening and tic-tac-toe to each product independently
