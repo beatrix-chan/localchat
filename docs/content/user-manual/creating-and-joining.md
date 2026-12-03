@@ -24,11 +24,20 @@ Your operating system may ask whether LocalChat TUI may accept network connectio
 4. Wait for the host to approve. <kbd>Esc</kbd> cancels.
 5. Once approved, you see the session and its recent messages.
 
-A wrong PIN, a full session, or a rejected request shows a typed error, such as `SESSION_UNAVAILABLE` or `JOIN_REJECTED`. The message never says whether a session exists.
+If the join does not go through, the app returns to Join session with the address kept and the PIN cleared, and the status line shows a typed error:
+
+| Error | Meaning |
+| --- | --- |
+| `SESSION_UNAVAILABLE` | The PIN is wrong or expired, or there is no session to join. The message is the same in every case, so it never says whether a session exists. |
+| `JOIN_REJECTED` | The host rejected your request, or did not answer in time. |
+| `SESSION_FULL` | The session has reached its participant limit. |
+| `RATE_LIMITED` | Too many attempts. The message says how many seconds to wait. |
 
 ## Approve or reject join requests (host)
 
 Join requests appear under **Join requests** in Participants, and the status line announces each one. Press <kbd>&#11134;</kbd> to move to Participants, select the request with <kbd>&uarr;</kbd>/<kbd>&darr;</kbd>, then press <kbd>A</kbd> to approve or <kbd>R</kbd> to reject.
+
+If the session is full when you approve, the status line shows `SESSION_FULL` and the request stays in the list. You can approve it once someone leaves, or reject it.
 
 ## Nearby sessions
 

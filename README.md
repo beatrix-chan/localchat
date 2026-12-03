@@ -15,7 +15,7 @@ LocalChat lets people create or join temporary chat sessions with a six-digit PI
 
 - Real-time chat with bounded recent history: rules built in `skeleton-core`; no app uses them yet
 - Random display names like `brave-otter-42`, which you can edit: built in `skeleton-core`; no app uses them yet
-- Tic-tac-toe: rules built in `skeleton-core`; no app uses them yet
+- Tic-tac-toe: rules built in `skeleton-core`; playable in LocalChat TUI; LocalChat Web *(planned)*
 - File sharing, only if the receiver accepts: transfer rules and events defined in `skeleton-core`, disabled by default; no upload or download code *(planned)*
 - Nearby sessions, in the TUI only, and only if you turn it on *(planned)*
 
