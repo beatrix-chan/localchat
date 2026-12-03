@@ -296,7 +296,8 @@ theme files named above.
 
 ## Branch scan record
 
-This record is refreshed for the current branch and base. The legal review
-starts at `a19d2f090de2a4b2815e1b5053bd667e02034707` on
-`task-10/checkpoint`; final scan details belong in the external report after
-all issue commits. No README file is part of this legal change.
+Reviewed the current `task-10/checkpoint` branch at commit `803e337` after
+commits `4f7f125`, `d23a42f`, and `9cec75d`, with base
+`a19d2f090de2a4b2815e1b5053bd667e02034707`. The lockfile contains 230 package
+rows, including all duplicate versions. The review covers the current legal
+inventory and DevLab theme records. README files are excluded from this change.
