@@ -31,7 +31,7 @@ The address is wrong, the host is not running LocalChat TUI, or the network bloc
 
 ## "The connection to the host was lost."
 
-The app tried to reconnect for about 30 seconds and could not. Press **Ctrl+L** to leave, then join again. The host may have quit, which ends the session.
+The app tried to reconnect for about 30 seconds and could not. Press <kbd>^ Ctrl</kbd> <kbd>L</kbd> to leave, then join again. The host may have quit, which ends the session.
 
 ## "The terminal is too small."
 

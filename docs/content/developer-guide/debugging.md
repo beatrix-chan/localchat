@@ -14,7 +14,7 @@ Useful checks while a TUI host is running:
 curl http://127.0.0.1:8787/healthz
 ```
 
-Run a host and a joiner in two terminals on one machine to reproduce a session; see [Development setup](@/developer-guide/development-setup.md). The status line shows each typed error code, and **F1** explains the categories.
+Run a host and a joiner in two terminals on one machine to reproduce a session; see [Development setup](@/developer-guide/development-setup.md). The status line shows each typed error code, and <kbd>F1</kbd> explains the categories.
 
 ## LocalChat Web
 

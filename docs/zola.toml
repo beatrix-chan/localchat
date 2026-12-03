@@ -6,6 +6,29 @@ theme = "devlab-theme"
 compile_sass = true
 build_search_index = false
 generate_feeds = false
+minify_html = true
+
+[markdown]
+github_alerts = true
+insert_anchor_links = "right"
+
+[markdown.highlighting]
+error_on_missing_language = false
+style = "inline"
+light_theme = "catppuccin-latte"
+dark_theme = "laserwave"
+
+[search]
+include_title = true
+include_description = false
+include_date = false
+include_path = false
+include_content = true
+index_format = "fuse_json"
+
+#######################################################
+# devlab-theme configurations
+#######################################################
 
 [extra.devlab.brand]
 logo_text = "LocalChat"
@@ -35,4 +58,5 @@ links = [
     { name = "Home", path = "/" },
     { name = "User Manual", collection = "user_manual" },
     { name = "Developer Guide", collection = "developer_guide" },
+    { name = "Legal", collection = "legal" }
 ]

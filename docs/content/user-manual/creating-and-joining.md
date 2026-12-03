@@ -7,7 +7,7 @@ These steps are for LocalChat TUI. For hosted web sessions in a browser, see [Lo
 
 ## Create session
 
-1. On the start screen, press **C** (or start the app with `localchat-tui create`).
+1. On the start screen, press <kbd>C</kbd> (or start the app with `localchat-tui create`).
 2. The app starts a local server on this device and makes you the host. The header shows your six-digit PIN.
 3. The status line tells you who can reach the session:
    - With the default `--bind 127.0.0.1`, only this device can join. To let others join, quit and start again with `--bind 0.0.0.0` or with your LAN address, such as `--bind 192.168.1.20`.
@@ -18,17 +18,17 @@ Your operating system may ask whether LocalChat TUI may accept network connectio
 
 ## Join session
 
-1. On the start screen, press **J** (or start with `localchat-tui join HOST`).
+1. On the start screen, press <kbd>J</kbd> (or start with `localchat-tui join HOST`).
 2. Type the host address, such as `192.168.1.20:8787`. The port defaults to `8787`. Type only the address and port, without `ws://` or `http://`. An IP address always works. A device name such as `laptop.local` works only if the host started LocalChat TUI with that name in `LOCALCHAT_ALLOWED_HOSTS` (see [Troubleshooting](@/user-manual/troubleshooting.md)).
-3. Press **Tab**, type the six-digit PIN, and press **Enter**.
-4. Wait for the host to approve. **Esc** cancels.
+3. Press <kbd>&#11134;</kbd>, type the six-digit PIN, and press <kbd>Enter</kbd>.
+4. Wait for the host to approve. <kbd>Esc</kbd> cancels.
 5. Once approved, you see the session and its recent messages.
 
 A wrong PIN, a full session, or a rejected request shows a typed error, such as `SESSION_UNAVAILABLE` or `JOIN_REJECTED`. The message never says whether a session exists.
 
 ## Approve or reject join requests (host)
 
-Join requests appear under **Join requests** in Participants, and the status line announces each one. Press **Tab** to move to Participants, select the request with **Up/Down**, then press **A** to approve or **R** to reject.
+Join requests appear under **Join requests** in Participants, and the status line announces each one. Press <kbd>&#11134;</kbd> to move to Participants, select the request with <kbd>&uarr;</kbd>/<kbd>&darr;</kbd>, then press <kbd>A</kbd> to approve or <kbd>R</kbd> to reject.
 
 ## Nearby sessions
 

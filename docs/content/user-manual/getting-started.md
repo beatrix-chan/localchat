@@ -19,12 +19,14 @@ LocalChat TUI works for local network sessions, and LocalChat Web works for host
 
 ## First session with LocalChat TUI
 
+{% <devlab.steps> %}
 1. Start the app: `cargo run -p localchat-tui`.
-2. Press **Enter** to use the suggested display name, **R** for another, or **E** to edit it.
-3. To host, press **C**. To let other devices join, start the app with `--bind 0.0.0.0` instead; the default only lets this device join.
+2. Press <kbd>Enter</kbd> to use the suggested display name, <kbd>R</kbd> for another, or <kbd>E</kbd> to edit it.
+3. To host, press <kbd>C</kbd>. To let other devices join, start the app with `--bind 0.0.0.0` instead; the default only lets this device join.
 4. Share your address, port, and the six-digit PIN from the header with the people you invite.
-5. To join someone else, press **J**, type their address, press **Tab**, type the PIN, and press **Enter**. The host approves you.
-6. Type a message and press **Enter**. Press **F1** for help and **Ctrl+C** to quit.
+5. To join someone else, press <kbd>J</kbd>, type their address, press <kbd>Tab</kbd>, type the PIN, and press <kbd>Enter</kbd>. The host approves you.
+6. Type a message and press <kbd>Enter</kbd>. Press <kbd>F1</kbd> for help and <kbd>Ctrl</kbd> <kbd>C</kbd> to quit.
+{% </devlab.steps> %}
 
 The PIN is a convenience code, not strong security. Messages on the local network are not encrypted, so use LocalChat TUI only on networks you trust.
 
