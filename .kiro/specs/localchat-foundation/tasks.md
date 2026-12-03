@@ -246,13 +246,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 - [x] 7. Checkpoint - Verify the shared foundation gate
   - Ensure all shared Core and server tests pass, ask the user if questions arise.
 
-- [ ] 8. Build the independent LocalChat TUI core-capability work stream
-  - [ ] 8.1 Implement reusable TUI state, reducers, layout, editor, and widgets
+- [x] 8. Build the independent LocalChat TUI core-capability work stream
+  - [x] 8.1 Implement reusable TUI state, reducers, layout, editor, and widgets
     - Implement onboarding, connection state, canonical event reduction, chat scroll anchoring, participant states, input editing, typed statuses, action bar, help overlay, and responsive layout in `skeleton-tui`.
     - Keep game, discovery, and file controls capability-gated while retaining keyboard access points.
     - _Requirements: 2.3, 2.7, 6.3, 7.8, 7.9, 8.2, 8.4, 8.5, 8.6, 8.7, 8.8, 16.1, 16.2_
 
-  - [ ] 8.2 Implement the LocalChat TUI application shell and core flows
+  - [x] 8.2 Implement the LocalChat TUI application shell and core flows
     - Compose only `skeleton-core`, `skeleton-server`, and `skeleton-tui` for `Realm::LocalNetwork`.
     - Implement display-name accept/regenerate/edit/preserve, host or join flows, presence, chat, leave/end actions, connection status, and broad-compatibility loading of the existing minimalist ASCII logo.
     - Do not import Web code, assets, fixtures, or generated output.
