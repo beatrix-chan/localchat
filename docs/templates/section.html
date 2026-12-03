@@ -1,5 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ section.title }}{% endblock %}
-{% block content %}<h1>{{ section.title }}</h1>{{ section.content | safe }}
-<ul>{% for p in section.pages %}<li><a href="{{ p.permalink }}">{{ p.title }}</a></li>{% endfor %}
-{% for s in section.subsections %}{% set sub = get_section(path=s) %}<li><a href="{{ sub.permalink }}">{{ sub.title }}</a></li>{% endfor %}</ul>{% endblock %}

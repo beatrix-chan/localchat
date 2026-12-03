@@ -1,0 +1,3 @@
+[submodule "docs/themes/devlab-theme"]
+	path = docs/themes/devlab-theme
+	url = https://codeberg.org/RiPetitor/devlab-theme.git

@@ -1,5 +1,6 @@
 +++
 title = "Display names"
+weight = 2
 +++
 
 Generated display names look like `brave-otter-42`: an adjective, an animal, and two digits from `00` through `99`. The name comes from a secure random source, never from your account, device name, or hardware.
@@ -8,11 +9,11 @@ Generated display names look like `brave-otter-42`: an adjective, an animal, and
 
 Before your first session, LocalChat TUI offers a name:
 
-- **Enter** uses it.
-- **R** generates a new one.
-- **E** edits it. **Enter** saves the edit and **Esc** cancels it.
+- <kbd>Enter</kbd> uses it.
+- <kbd>R</kbd> generates a new one.
+- <kbd>E</kbd> edits it. <kbd>Enter</kbd> saves the edit and <kbd>Esc</kbd> cancels it.
 
-You can change it later from the start screen with **E**. A rejected edit shows why and, when possible, a valid suggestion.
+You can change it later from the start screen with <kbd>E</kbd>. A rejected edit shows why and, when possible, a valid suggestion.
 
 ## Rules
 

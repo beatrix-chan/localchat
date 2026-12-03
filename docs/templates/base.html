@@ -1,3 +1,5 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>{% block title %}LocalChat{% endblock %}</title></head>
-<body><main>{% block content %}{% endblock %}</main></body></html>
+{% extends "devlab-theme/templates/base.html" %}
+
+{% block extra_styles %}
+    <link rel="stylesheet" href="{{ get_url(path='custom.css') }}">
+{% endblock extra_styles %}

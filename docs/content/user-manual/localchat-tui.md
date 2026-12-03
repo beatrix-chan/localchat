@@ -1,5 +1,6 @@
 +++
 title = "LocalChat TUI"
+weight = 3
 +++
 
 LocalChat TUI is a terminal app for local network sessions. The person who creates a session hosts it on their own device; others on the same network join it from their own LocalChat TUI. It does not connect to hosted web sessions.
@@ -31,7 +32,7 @@ The PIN is never a command-line option, because command lines can show up in pro
 
 ## Display name
 
-The first screen offers a random name such as `brave-otter-42`. Press **Enter** to use it, **R** for a new one, or **E** to edit it (**Enter** saves, **Esc** cancels). See [Display names](@/user-manual/display-names.md).
+The first screen offers a random name such as `brave-otter-42`. Press <kbd>Enter</kbd> to use it, <kbd>R</kbd> for a new one, or <kbd>E</kbd> to edit it (<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels). See [Display names](@/user-manual/display-names.md).
 
 When the terminal is at least 48 columns wide and 57 rows tall, this screen also shows the LocalChat logo. Smaller terminals show the same screen without it.
 
@@ -39,10 +40,10 @@ When the terminal is at least 48 columns wide and 57 rows tall, this screen also
 
 | Key | Action |
 | --- | --- |
-| **C** | Create session |
-| **J** | Join session |
-| **N** | Nearby sessions (not available in this version) |
-| **E** | Edit name |
+| <kbd>C</kbd> | Create session |
+| <kbd>J</kbd> | Join session |
+| <kbd>N</kbd> | Nearby sessions (not available in this version) |
+| <kbd>E</kbd> | Edit name |
 
 See [Creating and joining](@/user-manual/creating-and-joining.md) for both flows.
 
@@ -53,30 +54,30 @@ See [Creating and joining](@/user-manual/creating-and-joining.md) for both flows
 - **Participants** lists everyone in the session. The host is marked `host`, you are marked `(you)`, and someone whose connection dropped is marked `reconnecting` until they return or their grace period ends. The host also sees **Join requests**, each marked `waiting for approval`.
 - Below are the message field, a status line for results and errors, and an action bar with the most common shortcuts.
 
-When the terminal is narrower than 66 columns, Participants folds away. Press **Tab**, **F2**, or **Ctrl+P** to open it, and **Esc** to close it.
+When the terminal is narrower than 66 columns, Participants folds away. Press <kbd>&#11134;</kbd>, <kbd>F2</kbd>, or **Ctrl+P** to open it, and <kbd>Esc</kbd> to close it.
 
 ## Keyboard shortcuts
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| **F1**, or **?** when not typing | Everywhere | Help |
-| **Ctrl+C** | Everywhere | Quit |
-| **Enter** | Session | Send |
-| **Up/Down**, **PgUp/PgDn** | Session | Scroll chat |
-| **Ctrl+Home/Ctrl+End** | Session | Oldest or newest messages |
-| **Tab** | Session | Participants |
-| **Ctrl+L** | Session | Leave session |
-| **Ctrl+E** | Session, host only | End session |
-| **Up/Down** | Participants | Select |
-| **A** / **R** | Participants, host only | Approve or reject the selected join request |
-| **Esc** | Session | Dismiss the status, or go back |
-| **Y** or **Enter** / **N** or **Esc** | Confirmation | Confirm or cancel |
+| <kbd>F1</kbd>, or **?** when not typing | Everywhere | Help |
+| <kbd>^ Ctrl</kbd> <kbd>C</kbd> | Everywhere | Quit |
+| <kbd>Enter</kbd> | Session | Send |
+| <kbd>&uarr;</kbd>/<kbd>&darr;</kbd>, <kbd>PageUp &#x21DE;</kbd>/<kbd>PageDn &#x21DF;</kbd> | Session | Scroll chat |
+| <kbd>^ Ctrl</kbd> <kbd>Home</kbd>/<kbd>^ Ctrl</kbd> <kbd>End</kbd> | Session | Oldest or newest messages |
+| <kbd>&#11134;</kbd> | Session | Participants |
+| <kbd>^ Ctrl</kbd> <kbd>L</kbd> | Session | Leave session |
+| <kbd>^ Ctrl</kbd> <kbd>E</kbd> | Session, host only | End session |
+| <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> | Participants | Select |
+| <kbd>A</kbd> / <kbd>R</kbd> | Participants, host only | Approve or reject the selected join request |
+| <kbd>Esc</kbd> | Session | Dismiss the status, or go back |
+| <kbd>Y</kbd> or <kbd>Enter</kbd> / <kbd>N</kbd> or <kbd>Esc</kbd> | Confirmation | Confirm or cancel |
 
-**Ctrl+G** (Tic-tac-toe) and **Ctrl+F** (Files) are in the action bar but show "not available in this version" when pressed.
+<kbd>^ Ctrl</kbd> <kbd>G</kbd> (Tic-tac-toe) and <kbd>^ Ctrl</kbd> <kbd>F</kbd> (Files) are in the action bar but show "not available in this version" when pressed.
 
 ## Help
 
-Press **F1**, or **?** when you are not typing, for help inside the terminal. It covers shortcuts, display names, local network sessions, chat, and what each error category means. Help works without a network connection.
+Press <kbd>F1</kbd>, or **?** when you are not typing, for help inside the terminal. It covers shortcuts, display names, local network sessions, chat, and what each error category means. Help works without a network connection.
 
 ## Connection state
 
@@ -88,13 +89,13 @@ Press **F1**, or **?** when you are not typing, for help inside the terminal. It
 | Disconnected | The connection could not be restored. |
 | Offline | You are not in a session. |
 
-If the connection drops during a session, the app reconnects for about 30 seconds using the connection state the server issued. If it succeeds within the host's grace period (60 seconds by default), you keep the same identity and the chat stays on screen. If it fails, the status line says "The connection to the host was lost." Press **Ctrl+L** to leave.
+If the connection drops during a session, the app reconnects for about 30 seconds using the connection state the server issued. If it succeeds within the host's grace period (60 seconds by default), you keep the same identity and the chat stays on screen. If it fails, the status line says "The connection to the host was lost." Press <kbd>^ Ctrl</kbd> <kbd>L</kbd> to leave.
 
 ## Leaving and ending
 
-- **Ctrl+L**, then **Y**: Leave session. When the host leaves, the session ends for everyone.
-- **Ctrl+E**, then **Y**: End session for everyone. Only the host is offered this.
-- **Ctrl+C** quits. In a session it leaves first. When you host, quitting ends the session and stops your local server.
+- <kbd>^ Ctrl</kbd> <kbd>L</kbd>, then <kbd>Y</kbd>: Leave session. When the host leaves, the session ends for everyone.
+- <kbd>^ Ctrl</kbd> <kbd>E</kbd>, then <kbd>Y</kbd>: End session for everyone. Only the host is offered this.
+- <kbd>^ Ctrl</kbd> <kbd>C</kbd> quits. In a session it leaves first. When you host, quitting ends the session and stops your local server.
 
 When a session ends, its chat, participants, and PIN are removed from memory.
 

@@ -1,2 +1,5 @@
 target/
 .kiro/specs/*/tasks.meta.json
+
+# Zola
+docs/public

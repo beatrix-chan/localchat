@@ -1,15 +1,29 @@
 +++
 title = "Development setup"
+weight = 2
 +++
 
-Install [Rust](https://rust-lang.org/). Install [Zola](https://www.getzola.org/) only to build these docs.
+{% <devlab.steps> %}
+1. Install [Rust](https://rust-lang.org/tools/install/) and [Git](https://git-scm.com/) &nbsp; {{<devlab.badge text="Required" tone="warning" />}}
+2. Install [Zola](https://www.getzola.org/documentation/getting-started/installation/) &nbsp; {{<devlab.badge text="Optional" tone="info" />}}
+3. Clone the soure code
+    ```sh
+    git clone https://github.com/beatrix-chan/localchat.git
+    ```
+4. `cd` into project directory
+    ```sh
+    cd localchat
+    ```
+5. Build the project
+    ```sh
+    cargo build --workspace
+    cargo fmt --all
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo test --workspace
+    ```
+{% </devlab.steps> %}
 
-```sh
-cargo build --workspace
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
+<br>
 
 ## Run LocalChat TUI
 
@@ -30,15 +44,23 @@ cargo run -p localchat-tui -- join 127.0.0.1:8787
 
 To host for other devices on your network, add `--bind 0.0.0.0` (or your LAN address). `--port` changes the port. Joiners on other devices should type the host's IP address, such as `192.168.1.42:8787`. To let them join by host name instead, list that name on the host's side:
 
-```sh
-# macOS, Linux: accept joins addressed to laptop.local
+{% <devlab.tabs sync="local-shell" label="Join by host name"> %}
+{% <devlab.tab name="macOS" value="macos" selected={true}> %}
+```zsh
 LOCALCHAT_ALLOWED_HOSTS=laptop.local cargo run -p localchat-tui -- --bind 0.0.0.0 create
 ```
-
+{% </devlab.tab> %}
+{% <devlab.tab name="Linux" value="linux" selected={true}> %}
+```bash
+LOCALCHAT_ALLOWED_HOSTS=laptop.local cargo run -p localchat-tui -- --bind 0.0.0.0 create
+```
+{% </devlab.tab> %}
+{% <devlab.tab name="Windows" value="windows"> %}
 ```powershell
-# Windows PowerShell
 $env:LOCALCHAT_ALLOWED_HOSTS = "laptop.local"; cargo run -p localchat-tui -- --bind 0.0.0.0 create
 ```
+{% </devlab.tab> %}
+{% </devlab.tabs> %}
 
 Without it, a join to `laptop.local:8787` fails because the server answers the WebSocket upgrade with `403 Forbidden`.
 
@@ -50,15 +72,23 @@ Both instances on one machine share the same saved display name file; duplicate 
 
 New hosted web sessions are off unless `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`, so turn it on to try Create session:
 
-```sh
-# macOS, Linux
+{% <devlab.tabs sync="local-shell" label="Run LocalChat web"> %}
+{% <devlab.tab name="macOS" value="macos" selected={true}> %}
+```zsh
 LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true cargo run -p localchat-web
 ```
-
+{% </devlab.tab> %}
+{% <devlab.tab name="Linux" value="linux" selected={true}> %}
+```bash
+LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true cargo run -p localchat-web
+```
+{% </devlab.tab> %}
+{% <devlab.tab name="Windows" value="windows"> %}
 ```powershell
-# Windows PowerShell
 $env:LOCALCHAT_PUBLIC_SESSIONS_ENABLED = "true"; cargo run -p localchat-web
 ```
+{% </devlab.tab> %}
+{% </devlab.tabs> %}
 
 Open `http://127.0.0.1:8787/`. To try a session alone, use a second browser profile or a private window for the joiner, because both tabs of one profile share the saved display name. The server reads the same `LOCALCHAT_*` variables as LocalChat TUI; `LOCALCHAT_BIND_ADDR` and `PORT` change the listener, and `LOCALCHAT_ENV=demo` selects hosted mode, which requires `PORT` and an `https` `LOCALCHAT_PUBLIC_URL`, and binds `0.0.0.0`.
 

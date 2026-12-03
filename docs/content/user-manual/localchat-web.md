@@ -1,5 +1,6 @@
 +++
 title = "LocalChat Web"
+weight = 4
 +++
 
 LocalChat Web is a browser app for hosted web sessions. It is meant to run as a limited public demo on Render. That deployment is not set up yet *(planned)*; today you run it yourself, see [Development setup](@/developer-guide/development-setup.md).
@@ -32,7 +33,7 @@ The host sees each request under **Join requests** in Participants, with **Appro
 
 ## Chat and participants
 
-- Type in the message field and press **Enter** or choose **Send**. A rejected message stays in the field.
+- Type in the message field and press <kbd>Enter</kbd> or choose **Send**. A rejected message stays in the field.
 - When you join, you see the recent messages the session still holds: up to 200 by default, or 100 in hosted mode (`LOCALCHAT_ENV=demo`).
 - If you scroll up, new messages do not move your view.
 - Participants shows who is connected, who is the host, and who may reconnect after their connection dropped. Below 768 pixels wide, Participants is behind a **Participants** button.

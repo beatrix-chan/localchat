@@ -1,0 +1,66 @@
+# Zola docs site. base_url matches the planned /docs/ path (placeholder host until deployment exists).
+base_url = "https://localchat-web.onrender.com/docs/"
+title = "LocalChat"
+description = "LocalChat documentation"
+theme = "devlab-theme"
+compile_sass = true
+build_search_index = false
+generate_feeds = false
+minify_html = true
+
+[markdown]
+github_alerts = true
+insert_anchor_links = "right"
+
+[markdown.highlighting]
+error_on_missing_language = false
+style = "inline"
+light_theme = "catppuccin-latte"
+dark_theme = "laserwave"
+
+[search]
+include_title = true
+include_description = false
+include_date = false
+include_path = false
+include_content = true
+index_format = "fuse_json"
+
+#######################################################
+# devlab-theme configurations
+#######################################################
+
+[extra.devlab.brand]
+logo_text = "LocalChat"
+footer_text = "Beatrix CHAN"
+show_logo_mark = true
+logo_mark_path = "favicon.svg"
+
+[extra.devlab.footer]
+show = true
+links_label = ""
+show_link_names = true
+links = [
+    { "name" = "GitHub", path = "https://github.com/beatrix-chan/localchat", icon = "github" },
+    { "name" = "Devpost", path = "https://kiroween.devpost.com/"}
+]
+
+[extra.devlab.collections.user_manual]
+section = "user-manual/_index.md"
+title = "User Manual"
+
+[extra.devlab.collections.developer_guide]
+section = "developer-guide/_index.md"
+title = "Developer Guide"
+
+[extra.devlab.collections.legal]
+section = "legal/_index.md"
+title = "Legal"
+
+[extra.devlab.navigation]
+links = [
+    { name = "Home", path = "/" },
+    { name = "User Manual", collection = "user_manual" },
+    { name = "Developer Guide", collection = "developer_guide" },
+    { name = "Legal", collection = "legal" }
+]
