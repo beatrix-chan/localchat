@@ -5,40 +5,45 @@ weight = 2
 
 *Last Updated: 3rd December 2026*
 
-This record covers every tracked brand asset in `/apps/localchat-web/assets`.
+This record covers the tracked LocalChat Web brand assets in both
+`apps/localchat-web/assets` and `docs/static`. The documentation directory
+contains duplicate favicon files used by the Zola site.
 
-## Selected license
+## Ownership and license
 
-The project owner selected [Creative Commons Attribution-ShareAlike 4.0
-International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/)
+Beatrix CHAN, the LocalChat project owner, confirmed authorship and ownership
+of every listed asset. The assets were created for LocalChat. No external source
+URL is claimed for any listed asset. The project owner selected [Creative
+Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/)
 for these assets.
 
-CC BY-SA 4.0 does **not** prove ownership or permission to license an asset.
-Beatrix CHAN, the LocalChat project owner, has confirmed that they created and
-own every listed asset and may license the assets under CC BY-SA 4.0. The assets
-were created for LocalChat. No external source URL is claimed.
+CC BY-SA 4.0 does not prove ownership by itself. The owner confirmation and
+local repository history are the provenance evidence used here.
 
 ## Asset records
 
-| Asset path | Author or attribution | Source | License | Evidence |
+| Asset path | Author or attribution | Local provenance | License | Evidence |
 |---|---|---|---|---|
-| `/apps/localchat-web/assets/apple-touch-icon.png` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. No PNG text metadata was found. |
-| `/apps/localchat-web/assets/favicon-16.svg` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. The SVG has an Affinity Studio namespace, but no separate creator or source record. |
-| `/apps/localchat-web/assets/favicon-32.svg` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. The SVG has an Affinity Studio namespace, but no separate creator or source record. |
-| `/apps/localchat-web/assets/favicon-64.svg` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. The SVG has an Affinity Studio namespace, but no separate creator or source record. |
-| `/apps/localchat-web/assets/favicon-96.svg` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. The SVG has an Affinity Studio namespace, but no separate creator or source record. |
-| `/apps/localchat-web/assets/favicon-128.svg` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. The SVG has an Affinity Studio namespace, but no separate creator or source record. |
-| `/apps/localchat-web/assets/favicon.ico` | Beatrix CHAN (LocalChat project owner; confirmed author and owner) | Created for LocalChat; no external source URL recorded | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791). The owner confirmed authorship and ownership. No separate creator or source record was found in the inspected file contents. |
+| `/apps/localchat-web/assets/apple-touch-icon.png` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon-16.svg` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon-32.svg` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon-64.svg` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon-96.svg` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon-128.svg` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/apps/localchat-web/assets/favicon.ico` | Beatrix CHAN; confirmed author and owner | Created for LocalChat; no external source URL | CC BY-SA 4.0 | Added in commit [`4534bd6`](https://github.com/beatrix-chan/localchat/commit/4534bd6ee7ba58e4e35a35ea5b4c5801e2225791); owner confirmation. |
+| `/docs/static/favicon.ico` | Beatrix CHAN; confirmed author and owner | Duplicate LocalChat favicon for the Zola site; no external source URL | CC BY-SA 4.0 | Added in commit [`3cca9e2`](https://github.com/beatrix-chan/localchat/commit/3cca9e2b50387accdcc069d9cfd8f7375f32042d); owner confirmation. |
+| `/docs/static/favicon.svg` | Beatrix CHAN; confirmed author and owner | Duplicate LocalChat favicon for the Zola site; no external source URL | CC BY-SA 4.0 | Added in commit [`3cca9e2`](https://github.com/beatrix-chan/localchat/commit/3cca9e2b50387accdcc069d9cfd8f7375f32042d); owner confirmation. |
 
-The Git commit author and owner confirmation identify Beatrix CHAN as the
-creator and rights holder. The assets were created for LocalChat, and no
-external source URL is claimed.
+`docs/static/custom.css` is a stylesheet, not a brand image or favicon, so it
+is outside this CC BY-SA asset table. The untracked marker `docs/static/.gitkeep`
+is also not an asset.
 
 ## Attribution text
 
-> LocalChat Web brand assets created by **Beatrix CHAN** for LocalChat.
-> Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-> Source: **Created for LocalChat; no external source URL**. Changes: **none**.
+> LocalChat Web brand assets in `apps/localchat-web/assets` and `docs/static`
+> were created by **Beatrix CHAN** for LocalChat. They are licensed under [CC
+> BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Source:
+> **Created for LocalChat; no external source URL**. Changes: **none**.
 
 ## Share-alike rule
 
@@ -50,14 +55,13 @@ redistribution or adaptation must:
 3. say whether changes were made; and
 4. license adaptations under CC BY-SA 4.0 or a compatible share-alike license.
 
-Keep any required notices with the asset or its associated documentation. The
+Keep required notices with the asset or its associated documentation. The
 license does not remove trademark, privacy, publicity, or other rights that may
 apply to an asset.
 
 ## Branch scan record
 
-Reviewed `origin/main..task-7/checkpoint` at commit
-`028366dcd41f471e315f104ec9944d061134855a` on 2026-12-02. The range adds no
-asset files and changes no asset bytes. The seven web asset records, the owner
-confirmation, the CC BY-SA 4.0 choice, and the statement that no external
-source URL is claimed remain accurate.
+Reviewed the current `task-10/checkpoint` branch at commit `90c69df`, with base
+`a19d2f090de2a4b2815e1b5053bd667e02034707`. The review covers both asset roots,
+the duplicate favicon files, local provenance, and owner confirmation. No
+external source URL is claimed. README files are excluded from this change.
