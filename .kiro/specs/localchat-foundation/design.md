@@ -43,6 +43,7 @@ The design uses the following current official guidance:
 - Render requires a public web service to bind to `0.0.0.0` and recommends reading its port from `PORT`. The hosted adapter will apply those values only in hosted mode. [Render web-service port binding](https://render.com/docs/web-services#port-binding)
 - daisyUI 5 documents a no-install CDN setup that loads its stylesheet together with the Tailwind CSS 4 browser runtime from jsDelivr. This is the preferred frontend styling integration for the Public Demo, with simpler CDN and plain-CSS fallbacks retained for compatibility. [daisyUI CDN installation](https://daisyui.com/docs/cdn/)
 - Tailwind CSS documents `@tailwindcss/browser@4` for browser-side use without a build step and supports Tailwind-aware custom CSS. Tailwind describes this browser CDN as development-oriented; LocalChat explicitly accepts that tradeoff for the limited Public Demo to avoid a Node frontend pipeline. A production expansion beyond the Public Demo must revisit this decision. [Tailwind CSS Play CDN](https://tailwindcss.com/docs/installation/play-cdn)
+- The WebSocket protocol relies on the browser-supplied `Origin` header to let a server reject cross-origin connections from browser pages; non-browser clients may omit it. An opaque origin serializes as the literal `null`. [RFC 6455 §10.2](https://www.rfc-editor.org/rfc/rfc6455#section-10.2), [RFC 6454 §6.2](https://www.rfc-editor.org/rfc/rfc6454#section-6.2)
 - daisyUI documents custom CDN themes through theme CSS variables selected with `data-theme`. LocalChat keeps its application-specific light and dark theme definitions in `apps/localchat-web/style.css`. [daisyUI themes](https://daisyui.com/docs/themes/)
 
 No Cargo manifests exist yet, so exact crate versions will be selected during workspace initialization after compatibility checks. The design names APIs and ownership boundaries without adding dependencies or application code.
@@ -236,7 +237,7 @@ Trust boundaries exist at CLI input, browser forms, WebSocket frames, HTTP reque
 
 Validation proceeds from cheapest to most expensive:
 
-1. Route and body/frame size limits.
+1. Route, WebSocket upgrade `Origin` policy, and body/frame size limits.
 2. JSON shape and protocol version.
 3. Realm and session lookup.
 4. Server-issued connection identity.
@@ -258,7 +259,7 @@ PINs are convenience access codes. They are generated with a secure random sourc
 - LocalChat Web always disables LAN discovery.
 - File transfer is off unless limits, temporary directory, and cleanup supervision validate successfully.
 - Public hosted session creation is off unless explicitly enabled.
-- Deployment configuration is not introduced until local-first validation passes.
+- Deployment configuration is not introduced until local-first validation passes. When it is (task 20), `render.yaml` must set `LOCALCHAT_PUBLIC_URL` to the Public Demo's HTTPS URL, because hosted mode requires it to start and to authorize WebSocket upgrades.
 
 ## Components and Interfaces
 
@@ -425,6 +426,18 @@ The WebSocket route configures maximum frame/message sizes at upgrade time. It a
 
 Connection shutdown sends `server.shutdown` with a bounded write timeout. The task tracker waits for connection tasks; cleanup does not rely on dropping futures alone.
 
+#### WebSocket Origin policy
+
+Both upgrade routes, `/api/events` and `/api/sessions/<session>/events`, check the `Origin` header before any other upgrade work. The check lives in `skeleton-server`, so LocalChat TUI and LocalChat Web share one implementation. The rule depends on `DeploymentMode`, not on the product realm, so LocalChat Web running in Local_Mode for development follows the same rule as the TUI server.
+
+- **Local_Mode** accepts an upgrade with no `Origin` header, which is how terminal clients connect, or with a same-origin `Origin`. Same-origin means the `Origin` host and port equal the `Host` header host and port. Hosts compare case-insensitively. An absent port takes the default for the `Origin` scheme (`80` for `http`, `443` for `https`), and an absent `Host` port takes the same default. Schemes are not compared, because the server cannot tell whether a proxy terminated TLS. A missing or malformed `Host` header makes any present `Origin` fail the comparison.
+- **Hosted_Mode** accepts only an `Origin` equal to the Public_Origin. The configuration loader derives Public_Origin once from `LOCALCHAT_PUBLIC_URL`: scheme, lowercase host, and port with the scheme default applied, with any path discarded. The received `Origin` is normalized the same way before comparison. A missing `Origin` is rejected in this mode.
+- In both modes, the literal `null`, a value that does not parse as a `scheme://host[:port]` origin, and any non-matching origin are rejected.
+
+A rejection is a plain `403 Forbidden` HTTP response returned before the upgrade completes, following the existing `Result<Channel, Status>` route pattern. No WebSocket is opened and no protocol `system.error` is sent. The check runs before `ServiceState::admit`, so a rejected upgrade spends no WebSocket-connection or other rate-limit budget, and it runs before a task-tracker token is taken, so it is not tracked as a connection task. Diagnostics record only that an upgrade was refused for its origin, with route and mode; they never record the `Origin` value.
+
+The policy is a pure function of mode, Public_Origin, the `Origin` header, and the `Host` header, so it is unit-tested directly and covered end to end with Rocket's asynchronous client.
+
 #### HTTP routes
 
 The shared server supports:
@@ -441,7 +454,7 @@ HTTP routes that mutate session state call the same authority as WebSocket comma
 
 Configuration is parsed into a raw structure, then validated into `ValidatedConfig`. No listener starts until all required security limits are present, positive, internally consistent, and safe for the selected mode. Errors identify the field but do not include secrets.
 
-Hosted mode derives the listener port from `PORT`, binds `0.0.0.0`, disables discovery, requires explicit public-session enablement, and applies hosted limits. Local mode defaults to port `8787`. Browser URLs are derived from `window.location.origin`; `LOCALCHAT_PUBLIC_URL` is metadata/configuration, not a hard-coded request base.
+Hosted mode derives the listener port from `PORT`, binds `0.0.0.0`, disables discovery, requires explicit public-session enablement, requires `LOCALCHAT_PUBLIC_URL`, and applies hosted limits. If `LOCALCHAT_PUBLIC_URL` is absent in hosted mode, loading fails before network startup with a field-specific error naming `LOCALCHAT_PUBLIC_URL`. Local mode defaults to port `8787` and treats `LOCALCHAT_PUBLIC_URL` as optional. When the URL is present, the loader derives the normalized Public_Origin from it, and the server uses Public_Origin to authorize hosted WebSocket upgrades (see "WebSocket Origin policy"). `LOCALCHAT_PUBLIC_URL` is never a browser request base: browser URLs are derived from `window.location.origin` in every mode. The future `render.yaml` created by task 20 must set `LOCALCHAT_PUBLIC_URL`, because hosted mode does not start without it.
 
 #### Expiration and shutdown supervisor
 
@@ -572,7 +585,8 @@ Secret wrappers redact `Debug` and `Display`. IDs are server-generated, URL-safe
 pub struct ValidatedConfig {
     pub mode: DeploymentMode,
     pub bind: SocketAddr,
-    pub public_url: Option<Url>,
+    pub public_url: Option<Url>,          // always Some in hosted mode
+    pub public_origin: Option<PublicOrigin>, // derived from public_url
     pub capabilities: CapabilitySet,
     pub limits: SecurityLimits,
     pub durations: DurationLimits,
@@ -919,7 +933,7 @@ For all supported terminal dimensions, layout selection keeps chat operable and 
 
 For all valid HTTP or HTTPS page origins and supported viewport widths, LocalChat Web derives HTTP endpoints from the same origin, derives WebSocket endpoints by mapping `http` to `ws` and `https` to `wss`, contains no fixed authority or port, and exposes participants through an accessible narrow control when side-by-side layout is unavailable.
 
-**Validates: Requirements 9.3, 9.4, 18.3, 19.5, 19.7**
+**Validates: Requirements 9.3, 9.4, 18.3, 19.7**
 
 ### Property 19: Discovery filtering and joining preserve boundaries
 
@@ -1001,9 +1015,9 @@ For all declared filenames, extensions, content types, sizes, and byte streams, 
 
 ### Property 32: Configuration validation is total and mode-safe
 
-For all environment maps, parsing either produces a validated configuration with every required positive and internally consistent limit plus safe mode defaults, or returns a field-specific error before listener construction; hosted configurations always bind as required, disable discovery, and require explicit public-session enablement.
+For all environment maps, parsing either produces a validated configuration with every required positive and internally consistent limit plus safe mode defaults, or returns a field-specific error before listener construction; hosted configurations always bind as required, disable discovery, require explicit public-session enablement, and require `LOCALCHAT_PUBLIC_URL`, failing with an error naming `LOCALCHAT_PUBLIC_URL` when it is absent; local configurations validate with or without `LOCALCHAT_PUBLIC_URL`; and every validated configuration that has a public URL carries the normalized Public_Origin derived from it.
 
-**Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.6, 19.8**
+**Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9**
 
 ### Property 33: Rate limits are independent and state-preserving on rejection
 
@@ -1078,6 +1092,7 @@ The transport preserves `request_id` only after it passes size and syntax checks
   - Known code with a mismatched message: a malformed error payload. The peer text is discarded and not displayed or logged. An isolated violation keeps the connection open; the existing repeated or unsafe protocol-violation policy may close it.
   - Unknown code under a supported major version: a non-fatal compatibility outcome, distinct from `UnknownEventEnvelope`. Only validated correlation metadata needed to resolve the request is kept. The peer message and any other untrusted display text are discarded. The UI shows a fixed local fallback, for example `This server returned an error this client does not recognize.` The raw code may be kept only as bounded, escaped diagnostic metadata and is never shown as user-facing text. The connection stays open.
 - Error codes are closed and stable for senders within a protocol major version, and adding a new code is a backward-compatible extension. The wire code and its canonical safe message form one versioned compatibility contract. Changing the canonical message of an existing code is wire-incompatible, because exact-match decoding rejects it, so it must not happen in protocol v1 and requires a new major version. Local UI wording changes map the unchanged code to local UI copy outside the wire payload instead of changing `safe_message()`. Version 1 stays the current version, and there is no minor-version negotiation.
+- A WebSocket upgrade refused by the Origin policy receives a plain HTTP `403 Forbidden` before the upgrade completes. It has no protocol error payload, spends no rate-limit budget, and its `Origin` value is not logged.
 - Broadcast lag triggers a canonical snapshot/resynchronization path. The client does not guess missing state.
 - Disconnect moves an admitted participant into grace state. It does not immediately transfer host authority or delete identity.
 - Temporary-file errors revoke authorization and initiate idempotent cleanup. A failed deletion is retried without restoring download access.
@@ -1098,7 +1113,8 @@ The workspace uses complementary unit, property, integration, rendering, documen
 - Tic-tac-toe examples cover each winning line, representative draws, occupied cells, out-of-range cells, non-player moves, wrong turns, abandonment, and timeout.
 - TUI reducer and keymap tests cover onboarding actions, help keys, errors, required actions, game overlay behavior, and broad-compatible logo use.
 - Web DOM tests cover semantic regions, exact labels, focus behavior, status announcements, icon links, hosted/public-demo copy, the Isolation Notice, and narrow game/chat accessibility.
-- Configuration examples cover absent environment variables and representative malformed values.
+- Configuration examples cover absent environment variables and representative malformed values, including hosted mode without `LOCALCHAT_PUBLIC_URL` failing with an error naming it and local mode loading without it.
+- Origin-policy examples cover, in local mode, an accepted missing `Origin`, an accepted same-origin `Origin` (including default-port and host-case normalization), and `403` for a cross-site `Origin`, `null`, and a malformed value; and, in hosted mode, an accepted Public_Origin and `403` for a missing `Origin`, `null`, a malformed value, and a different origin.
 - Download examples verify attachment disposition, sanitized filename, conservative content type, and anti-sniffing headers.
 
 #### Property-based tests
@@ -1128,7 +1144,7 @@ Property tests run against pure Core logic or in-memory fakes. They do not perfo
 #### Integration tests
 
 - Each application has its own integration suite and can run that suite using only the application and its relevant shared crates; neither suite imports the other application or waits for the other suite.
-- Rocket asynchronous clients exercise HTTP routes, WebSocket upgrades, managed state, health checks, static assets, `/docs`, upload/download authorization, and graceful shutdown. Tests that depend on shutdown fairings explicitly terminate the test client.
+- Rocket asynchronous clients exercise HTTP routes, WebSocket upgrades and their Origin policy on both routes (allowed origins upgrade; rejected origins get `403`, spend no connection budget, and leave no tracked task), managed state, health checks, static assets, `/docs`, upload/download authorization, and graceful shutdown. Tests that depend on shutdown fairings explicitly terminate the test client.
 - Two independently built server fixtures, one per realm, verify that identifiers and traffic cannot cross registries without requiring either application to link to the other.
 - The TUI adapter and Web adapter each run the shared canonical protocol fixture catalog in their own suite and emit or expose normalized logical outcomes for later review.
 - Transfer tests use a per-test temporary directory outside configured static roots and verify deletion after every terminal outcome.
@@ -1168,7 +1184,7 @@ Property 37 is executed in this post-development review harness with generated c
 
 #### Security tests
 
-- Redaction tests use sentinel secrets and content and scan structured output for exact and encoded forms.
+- Redaction tests use sentinel secrets and content and scan structured output for exact and encoded forms. Origin-rejection diagnostics are checked the same way with a sentinel `Origin` value.
 - Authorization tests vary participant, session, realm, connection, transfer, and token components independently.
 - Limits test exact boundaries, one-beyond boundaries, replenishment, and independent operation classes using fake time.
 - File tests cover traversal-like names, Unicode/confusable names, MIME/extension disagreement, oversized chunks, slow uploads, hash mismatch, token replay, and cross-participant access.

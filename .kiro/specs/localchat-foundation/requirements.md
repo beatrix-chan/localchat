@@ -18,6 +18,7 @@ This document defines the complete LocalChat project foundation and its two prod
 - **Hosted_Web_Session**: A temporary session hosted by one LocalChat_Web service instance.
 - **Session_Realm**: The product and server boundary within which a Participant can join and interact.
 - **Public_Demo**: The limited LocalChat_Web deployment hosted on Render.
+- **Public_Origin**: The scheme, host, and port of the configured `LOCALCHAT_PUBLIC_URL`, with any path ignored, the default port applied for the scheme (`80` for `http`, `443` for `https`), and the host compared case-insensitively.
 - **Same_Server_Participants**: Participants connected to the same LocalChat server instance and Session.
 - **Session**: An in-memory communication space containing Participants, bounded Chat_History, active Game_State, and active Transfer_State.
 - **Session_ID**: A server-generated identifier used by the Protocol to address a Session.
@@ -300,6 +301,13 @@ This document defines the complete LocalChat project foundation and its two prod
 6. THE Shared_Server SHALL expose administrative behavior only through authorization enforced by the Server_Authority.
 7. THE LocalChat SHALL represent the PIN as a convenience access code rather than an authentication credential.
 8. THE LocalChat SHALL represent the Display_Name as a public label rather than an authentication credential.
+9. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has no `Origin` header, THE Shared_Server SHALL accept the upgrade.
+10. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has an `Origin` header whose host and port equal the host and port of the request `Host` header, with default ports applied by scheme (`80` for `http`, `443` for `https`) and without comparing schemes, THE Shared_Server SHALL accept the upgrade.
+11. WHILE Local_Mode is active, IF a WebSocket upgrade request has an `Origin` header that is the literal `null`, is malformed, or has a host or port different from the request `Host` header, THEN THE Shared_Server SHALL reject the request with HTTP `403 Forbidden` before the upgrade completes.
+12. WHILE Hosted_Mode is active, WHEN a WebSocket upgrade request has an `Origin` header equal to the Public_Origin, THE Shared_Server SHALL accept the upgrade.
+13. WHILE Hosted_Mode is active, IF a WebSocket upgrade request has no `Origin` header, an `Origin` header that is the literal `null`, a malformed `Origin` header, or an `Origin` header different from the Public_Origin, THEN THE Shared_Server SHALL reject the request with HTTP `403 Forbidden` before the upgrade completes.
+14. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header, THE Rate_Limiter SHALL leave every rate-limit and WebSocket-connection budget unchanged.
+15. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header, THE Shared_Server SHALL record diagnostics without the `Origin` header value.
 
 ### Requirement 15: Privacy, logging, and ephemeral state
 
@@ -365,7 +373,7 @@ This document defines the complete LocalChat project foundation and its two prod
 
 1. WHERE Hosted_Mode is active, THE LocalChat_Web SHALL read the HTTP port from `PORT` and bind to `0.0.0.0`.
 2. WHERE Hosted_Mode is active, THE LocalChat_Web SHALL provide a `/healthz` endpoint.
-3. WHERE Hosted_Mode is active, THE LocalChat_Web SHALL support WebSocket connections derived from the public HTTPS page origin.
+3. WHERE Hosted_Mode is active, THE LocalChat_Web SHALL accept WebSocket connections derived from the public HTTPS page origin when that origin equals the Public_Origin.
 4. WHERE Hosted_Mode is active, THE Shared_Server SHALL keep Hosted_Web_Sessions in the service process memory.
 5. WHERE Hosted_Mode is active, THE Configuration SHALL require explicit enablement of public Session creation.
 6. WHERE Hosted_Mode is active, THE Configuration SHALL apply hosted Participant, message, connection, name-change, Session, and upload limits.
@@ -391,10 +399,11 @@ This document defines the complete LocalChat project foundation and its two prod
 2. WHEN `LOCALCHAT_ENV` is absent, THE Configuration SHALL select Local_Mode.
 3. WHEN `LOCALCHAT_DISCOVERY_ENABLED` is absent for LocalChat_Web, THE Configuration SHALL disable LAN_Discovery.
 4. WHEN `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` is absent, THE Configuration SHALL disable public Hosted_Web_Session creation.
-5. WHEN `LOCALCHAT_PUBLIC_URL` is absent, THE LocalChat_Web SHALL derive browser API and WebSocket endpoints from the page origin.
+5. IF `LOCALCHAT_PUBLIC_URL` is absent in Hosted_Mode, THEN THE Configuration SHALL return a field-specific error naming `LOCALCHAT_PUBLIC_URL` before network startup.
 6. IF a configured bind address, port, public URL, Boolean setting, or numeric limit is malformed, THEN THE Configuration SHALL return a field-specific error before network startup.
 7. THE LocalChat_Web SHALL avoid hard-coded localhost, loopback, fixed-port, Render, or custom-domain URLs in browser requests.
 8. THE LocalChat SHALL keep deployment-specific values in Configuration rather than separate product implementations.
+9. WHEN `LOCALCHAT_PUBLIC_URL` is absent in Local_Mode, THE Configuration SHALL complete validation without a Public_Origin.
 
 ### Requirement 20: Delivery sequencing and optional capabilities
 
