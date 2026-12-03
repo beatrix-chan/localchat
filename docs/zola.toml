@@ -6,3 +6,33 @@ theme = "devlab-theme"
 compile_sass = true
 build_search_index = false
 generate_feeds = false
+
+[extra.devlab.brand]
+logo_text = "LocalChat"
+footer_text = "Beatrix CHAN"
+show_logo_mark = true
+logo_mark_path = "favicon.svg"
+
+[extra.devlab.footer]
+show = true
+links_label = ""
+show_link_names = true
+links = [
+    { "name" = "GitHub", path = "https://github.com/beatrix-chan/localchat", icon = "github" },
+    { "name" = "Devpost", path = "https://kiroween.devpost.com/"}
+]
+
+[extra.devlab.collections.user_manual]
+section = "user-manual/_index.md"
+title = "User Manual"
+
+[extra.devlab.collections.developer_guide]
+section = "developer-guide/_index.md"
+title = "Developer Guide"
+
+[extra.devlab.navigation]
+links = [
+    { name = "Home", path = "/" },
+    { name = "User Manual", collection = "user_manual" },
+    { name = "Developer Guide", collection = "developer_guide" },
+]
