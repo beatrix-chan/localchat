@@ -6,7 +6,7 @@ use crate::assets::{
 };
 use crate::branding::{ISOLATION_NOTICE, PUBLIC_DEMO, SESSION_EVENTS_TEMPLATE, STYLING};
 use crate::web::{build, BuildError};
-use rocket::http::Status;
+use rocket::http::{Header, Status};
 use rocket::local::blocking::Client;
 use skeleton_core::identity::{validate_display_name, NamePolicy, ADJECTIVES, ANIMALS};
 use skeleton_core::protocol::identity::RequestedDisplayName;
@@ -303,7 +303,11 @@ fn the_application_serves_hosted_web_sessions_only() -> TestResult {
     let local = config(Realm::LocalNetwork, &[])?;
     assert_eq!(build(local).err(), Some(BuildError::WrongRealm));
 
-    let client = client_with(&[(keys::ENV, "demo"), (keys::PORT, "10000")])?;
+    let client = client_with(&[
+        (keys::ENV, "demo"),
+        (keys::PORT, "10000"),
+        (keys::PUBLIC_URL, "https://localchat-web.onrender.com"),
+    ])?;
     let state = state(&client)?;
     assert_eq!(state.realm(), Realm::HostedWeb);
     assert_eq!(state.registry().realm(), Realm::HostedWeb);
@@ -314,6 +318,67 @@ fn the_application_serves_hosted_web_sessions_only() -> TestResult {
         SESSION_EVENTS_TEMPLATE.replace("{session}", session.as_str()),
         session_events_path(&session)
     );
+    Ok(())
+}
+
+/// The outcome of a browser-style WebSocket upgrade.
+#[derive(Debug, Eq, PartialEq)]
+enum Upgrade {
+    /// The server completed the handshake. Rocket's local client does not
+    /// switch protocols, so this is recognized by `Sec-WebSocket-Accept`.
+    Accepted,
+    /// The server answered `403 Forbidden` without a handshake.
+    Forbidden,
+    /// Anything else.
+    Other(Status),
+}
+
+/// Sends a browser-style WebSocket upgrade to the events route.
+fn browser_upgrade(client: &Client, origin: &str, host: &str) -> Upgrade {
+    let response = client
+        .get(skeleton_server::EVENTS_PATH)
+        .header(Header::new("Connection", "Upgrade"))
+        .header(Header::new("Upgrade", "websocket"))
+        .header(Header::new("Sec-WebSocket-Version", "13"))
+        .header(Header::new("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="))
+        .header(Header::new("Origin", origin.to_owned()))
+        .header(Header::new("Host", host.to_owned()))
+        .dispatch();
+    let handshake = response.headers().get_one("Sec-WebSocket-Accept").is_some();
+    match response.status() {
+        Status::Forbidden if !handshake => Upgrade::Forbidden,
+        _ if handshake => Upgrade::Accepted,
+        status => Upgrade::Other(status),
+    }
+}
+
+#[test]
+fn the_page_origin_may_open_websockets_and_other_sites_may_not() -> TestResult {
+    // Local development: the page's own origin.
+    let local = client()?;
+    assert_eq!(
+        browser_upgrade(&local, "http://127.0.0.1:8787", "127.0.0.1:8787"),
+        Upgrade::Accepted
+    );
+    assert_eq!(
+        browser_upgrade(&local, "https://evil.example", "127.0.0.1:8787"),
+        Upgrade::Forbidden
+    );
+
+    // The Public Demo: only the configured public origin.
+    let public = "https://localchat-web.onrender.com";
+    let hosted = client_with(&[
+        (keys::ENV, "demo"),
+        (keys::PORT, "10000"),
+        (keys::PUBLIC_URL, public),
+    ])?;
+    let host = "localchat-web.onrender.com";
+    assert_eq!(browser_upgrade(&hosted, public, host), Upgrade::Accepted);
+    assert_eq!(
+        browser_upgrade(&hosted, "https://evil.example", host),
+        Upgrade::Forbidden
+    );
+    assert_eq!(browser_upgrade(&hosted, "null", host), Upgrade::Forbidden);
     Ok(())
 }
 

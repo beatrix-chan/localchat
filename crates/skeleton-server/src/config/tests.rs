@@ -15,6 +15,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const HOSTED: (&str, &str) = (keys::ENV, "demo");
 const RENDER_PORT: (&str, &str) = (keys::PORT, "10000");
+const RENDER_URL: (&str, &str) = (keys::PUBLIC_URL, "https://localchat-web.onrender.com");
 
 fn load(realm: Realm, pairs: &[(&str, &str)]) -> Result<ValidatedConfig, ConfigurationError> {
     let values: BTreeMap<String, String> = pairs
@@ -24,8 +25,10 @@ fn load(realm: Realm, pairs: &[(&str, &str)]) -> Result<ValidatedConfig, Configu
     ValidatedConfig::from_lookup(realm, &|key| values.get(key).cloned())
 }
 
+/// Loads a hosted configuration with the required port and public URL.
+/// Later pairs replace earlier ones, so `pairs` can override either.
 fn hosted(pairs: &[(&str, &str)]) -> Result<ValidatedConfig, ConfigurationError> {
-    let mut all = vec![HOSTED, RENDER_PORT];
+    let mut all = vec![HOSTED, RENDER_PORT, RENDER_URL];
     all.extend_from_slice(pairs);
     load(Realm::HostedWeb, &all)
 }
@@ -160,11 +163,57 @@ fn hosted_mode_binds_all_interfaces_on_port_and_applies_hosted_limits() -> TestR
 
 #[test]
 fn hosted_mode_requires_port_all_interfaces_and_the_hosted_web_realm() {
-    assert_rejects(load(Realm::HostedWeb, &[HOSTED]), keys::PORT);
+    assert_rejects(load(Realm::HostedWeb, &[HOSTED, RENDER_URL]), keys::PORT);
     for address in ["127.0.0.1", "192.168.1.10", "::", "::1"] {
         assert_rejects(hosted(&[(keys::BIND_ADDR, address)]), keys::BIND_ADDR);
     }
-    assert_rejects(load(Realm::LocalNetwork, &[HOSTED, RENDER_PORT]), keys::ENV);
+    assert_rejects(
+        load(Realm::LocalNetwork, &[HOSTED, RENDER_PORT, RENDER_URL]),
+        keys::ENV,
+    );
+}
+
+#[test]
+fn hosted_mode_requires_a_public_url_and_derives_its_public_origin() -> TestResult {
+    let missing = load(Realm::HostedWeb, &[HOSTED, RENDER_PORT]);
+    assert_rejects(missing.clone(), keys::PUBLIC_URL);
+    let message = missing.err().map(|error| error.to_string());
+    assert!(
+        message
+            .as_deref()
+            .is_some_and(|message| message.contains("LOCALCHAT_PUBLIC_URL")
+                && message.contains("required in hosted mode")),
+        "{message:?}"
+    );
+    assert_rejects(hosted(&[(keys::PUBLIC_URL, "")]), keys::PUBLIC_URL);
+
+    let config = hosted(&[(
+        keys::PUBLIC_URL,
+        "https://LocalChat-Web.onrender.com:443/demo/",
+    )])?;
+    let origin = config.public_origin().ok_or("expected a Public_Origin")?;
+    assert_eq!(origin.to_string(), "https://localchat-web.onrender.com");
+    assert_eq!(origin.port(), 443);
+    assert_eq!(
+        config.public_url().map(super::PublicUrl::origin),
+        Some(origin)
+    );
+    Ok(())
+}
+
+#[test]
+fn local_mode_validates_with_or_without_a_public_url() -> TestResult {
+    for realm in Realm::ALL {
+        let without = load(realm, &[])?;
+        assert_eq!(without.public_url(), None);
+        assert_eq!(without.public_origin(), None);
+        let with = load(realm, &[(keys::PUBLIC_URL, "http://192.168.1.42:8787/")])?;
+        assert_eq!(
+            with.public_origin().map(ToString::to_string).as_deref(),
+            Some("http://192.168.1.42:8787")
+        );
+    }
+    Ok(())
 }
 
 #[test]
@@ -432,7 +481,7 @@ fn malformed_mode_listener_url_and_flags_are_rejected_by_field() {
 }
 
 #[test]
-fn public_url_is_optional_metadata_and_hosted_mode_requires_https() -> TestResult {
+fn public_url_is_optional_in_local_mode_and_hosted_mode_requires_https() -> TestResult {
     let local = load(
         Realm::HostedWeb,
         &[(keys::PUBLIC_URL, "http://192.168.1.42:8787")],

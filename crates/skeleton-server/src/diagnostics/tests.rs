@@ -688,6 +688,61 @@ fn sweeps_record_expired_sessions() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn origin_refusals_record_the_reason_without_the_header_value() -> TestResult {
+    use rocket::http::{Header, Status};
+    use rocket::local::asynchronous::Client;
+
+    let capture = Capture::default();
+    let guard = tracing::subscriber::set_default(capture.subscriber());
+    let client = Client::tracked(crate::build_server(ServerOptions::new(config(&[])?))).await?;
+    let cases = [
+        (
+            "/api/events",
+            "https://sentinel-origin.example",
+            "events",
+            "mismatch",
+        ),
+        (
+            "/api/sessions/ses_000102030405060708090a0b0c0d0e0f/events",
+            "null",
+            "session_events",
+            "null",
+        ),
+        ("/api/events", "sentinel://garbage", "events", "malformed"),
+    ];
+    for (path, origin, _, _) in cases {
+        let response = client
+            .get(path)
+            .header(Header::new("Connection", "Upgrade"))
+            .header(Header::new("Upgrade", "websocket"))
+            .header(Header::new("Sec-WebSocket-Version", "13"))
+            .header(Header::new("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="))
+            .header(Header::new("Origin", origin))
+            .header(Header::new("Host", "sentinel-host.example:8787"))
+            .dispatch()
+            .await;
+        assert_eq!(response.status(), Status::Forbidden, "{origin}");
+    }
+    client.terminate().await;
+    drop(guard);
+    let output = capture.output();
+
+    assert_clean(&output, &["sentinel-origin", "sentinel-host", "garbage"]);
+    for (_, _, route, reason) in cases {
+        assert_recorded(
+            &output,
+            "connection.origin_rejected",
+            &[
+                text("mode", "local"),
+                text("route", route),
+                text("origin_rejection", reason),
+            ],
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn only_the_diagnostics_module_emits_tracing_events() -> TestResult {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

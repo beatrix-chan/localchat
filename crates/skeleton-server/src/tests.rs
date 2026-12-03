@@ -78,6 +78,71 @@ fn upgrade_headers() -> [Header<'static>; 4] {
     ]
 }
 
+/// The Public Demo URL the hosted fixtures configure.
+const PUBLIC_URL: &str = "https://localchat-web.onrender.com";
+/// The `Host` header a browser sends to the Public Demo.
+const PUBLIC_HOST: &str = "localchat-web.onrender.com";
+/// The `Host` header a browser sends to a local server.
+const LOCAL_HOST: &str = "127.0.0.1:8787";
+/// The `Origin` of a page served by that local server.
+const LOCAL_ORIGIN: &str = "http://127.0.0.1:8787";
+/// The `Origin` of an unrelated site.
+const CROSS_SITE: &str = "https://evil.example";
+
+/// The settings of a valid hosted-mode configuration.
+fn hosted_pairs() -> [(&'static str, &'static str); 3] {
+    [
+        (keys::ENV, "demo"),
+        (keys::PORT, "10000"),
+        (keys::PUBLIC_URL, PUBLIC_URL),
+    ]
+}
+
+/// Sends a WebSocket upgrade for `path` from `remote` with an optional
+/// `Origin` and `Host`, and returns the status and whether the server
+/// completed the handshake.
+async fn upgrade_with(
+    client: &Client,
+    path: &str,
+    remote: SocketAddr,
+    origin: Option<&str>,
+    host: Option<&str>,
+) -> (Status, bool) {
+    let mut request = client.get(path.to_owned()).remote(remote);
+    for header in upgrade_headers() {
+        request = request.header(header);
+    }
+    if let Some(origin) = origin {
+        request = request.header(Header::new("Origin", origin.to_owned()));
+    }
+    if let Some(host) = host {
+        request = request.header(Header::new("Host", host.to_owned()));
+    }
+    let response = request.dispatch().await;
+    let upgraded = response.headers().get_one("Sec-WebSocket-Accept") == Some(SAMPLE_ACCEPT);
+    (response.status(), upgraded)
+}
+
+/// Asserts that an upgrade completed its handshake, or was refused with
+/// `403 Forbidden` and no handshake. Rocket's local client does not switch
+/// protocols, so an accepted upgrade is recognized by its
+/// `Sec-WebSocket-Accept` value.
+fn assert_upgrade((status, upgraded): (Status, bool), accepted: bool, case: &str) {
+    if accepted {
+        assert!(upgraded && status != Status::Forbidden, "{case}: {status}");
+    } else {
+        assert_eq!((status, upgraded), (Status::Forbidden, false), "{case}");
+    }
+}
+
+/// Both upgrade routes, with a well-formed session identifier.
+fn upgrade_paths() -> [String; 2] {
+    [
+        EVENTS_PATH.to_owned(),
+        format!("/api/sessions/ses_{:032x}/events", 1),
+    ]
+}
+
 #[tokio::test]
 async fn health_reports_readiness_without_session_details() -> TestResult {
     let client = client(config(Realm::LocalNetwork, &[])?).await?;
@@ -102,10 +167,7 @@ async fn health_reports_readiness_without_session_details() -> TestResult {
 
 #[tokio::test]
 async fn the_server_manages_one_state_and_uses_the_configured_listener() -> TestResult {
-    let hosted = config(
-        Realm::HostedWeb,
-        &[(keys::ENV, "demo"), (keys::PORT, "10000")],
-    )?;
+    let hosted = config(Realm::HostedWeb, &hosted_pairs())?;
     let client = client(hosted.clone()).await?;
     let state = state(&client)?;
     assert_eq!(state.realm(), Realm::HostedWeb);
@@ -167,6 +229,132 @@ async fn websocket_routes_upgrade_only_websocket_requests() -> TestResult {
     assert_eq!((status, accept), (Status::NotFound, None));
 
     client.terminate().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn local_mode_upgrades_only_terminal_and_same_origin_clients() -> TestResult {
+    let remote = SocketAddr::from((Ipv4Addr::new(10, 0, 0, 1), 50_000));
+    // The rule follows the deployment mode, so LocalChat Web in local
+    // development behaves like the TUI server.
+    for realm in Realm::ALL {
+        let client = client(config(realm, &[])?).await?;
+        for path in upgrade_paths() {
+            for (origin, host, accepted) in [
+                // Terminal clients send no Origin.
+                (None, Some(LOCAL_HOST), true),
+                (None, None, true),
+                (Some(LOCAL_ORIGIN), Some(LOCAL_HOST), true),
+                (Some("http://LOCALHOST:8787"), Some("localhost:8787"), true),
+                (Some(CROSS_SITE), Some(LOCAL_HOST), false),
+                (Some("null"), Some(LOCAL_HOST), false),
+                (Some("http://127.0.0.1:8787/"), Some(LOCAL_HOST), false),
+                (Some("http://127.0.0.1:9999"), Some(LOCAL_HOST), false),
+                // Without a Host header nothing can match.
+                (Some(LOCAL_ORIGIN), None, false),
+            ] {
+                let outcome = upgrade_with(&client, &path, remote, origin, host).await;
+                assert_upgrade(
+                    outcome,
+                    accepted,
+                    &format!("{realm:?} {path} {origin:?} {host:?}"),
+                );
+            }
+        }
+        // The Origin check runs before the session identifier is parsed.
+        let malformed = "/api/sessions/not-a-session/events";
+        assert_eq!(
+            upgrade_with(
+                &client,
+                malformed,
+                remote,
+                Some(CROSS_SITE),
+                Some(LOCAL_HOST)
+            )
+            .await,
+            (Status::Forbidden, false)
+        );
+        assert_eq!(
+            upgrade_with(&client, malformed, remote, None, Some(LOCAL_HOST)).await,
+            (Status::NotFound, false)
+        );
+        client.terminate().await;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn hosted_mode_upgrades_only_the_public_origin() -> TestResult {
+    let client = client(config(Realm::HostedWeb, &hosted_pairs())?).await?;
+    let remote = SocketAddr::from((Ipv4Addr::new(10, 0, 0, 1), 50_000));
+    for path in upgrade_paths() {
+        for (origin, host, accepted) in [
+            (Some(PUBLIC_URL), Some(PUBLIC_HOST), true),
+            (
+                Some("https://LocalChat-Web.onrender.com:443"),
+                Some(PUBLIC_HOST),
+                true,
+            ),
+            (None, Some(PUBLIC_HOST), false),
+            (Some("null"), Some(PUBLIC_HOST), false),
+            (Some(CROSS_SITE), Some(PUBLIC_HOST), false),
+            (
+                Some("http://localchat-web.onrender.com"),
+                Some(PUBLIC_HOST),
+                false,
+            ),
+            // Matching Host is not enough in hosted mode.
+            (Some(CROSS_SITE), Some("evil.example"), false),
+            (Some("not an origin"), Some(PUBLIC_HOST), false),
+        ] {
+            let outcome = upgrade_with(&client, &path, remote, origin, host).await;
+            assert_upgrade(outcome, accepted, &format!("{path} {origin:?} {host:?}"));
+        }
+    }
+    client.terminate().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn refused_origins_spend_no_connection_budget_and_track_no_task() -> TestResult {
+    let one_connection = (keys::MAX_WEBSOCKET_CONNECTIONS, "1");
+    let [env, port, url] = hosted_pairs();
+    let cases = [
+        (
+            config(Realm::LocalNetwork, &[one_connection])?,
+            Some(CROSS_SITE),
+            LOCAL_HOST,
+        ),
+        (
+            config(Realm::HostedWeb, &[env, port, url, one_connection])?,
+            None,
+            PUBLIC_HOST,
+        ),
+    ];
+    for (config, origin, host) in cases {
+        let client = client(config).await?;
+        let state = state(&client)?;
+        let address = Ipv4Addr::new(10, 0, 0, 7);
+        let remote = SocketAddr::from((address, 50_000));
+        // Only the supervisor started on liftoff is tracked.
+        let tracked = state.tasks().len();
+        for path in upgrade_paths() {
+            for _ in 0..3 {
+                let outcome = upgrade_with(&client, &path, remote, origin, Some(host)).await;
+                assert_eq!(outcome, (Status::Forbidden, false));
+            }
+        }
+        assert_eq!(
+            state.tasks().len(),
+            tracked,
+            "a refused upgrade was tracked"
+        );
+        // The peer's single connection token is still unspent.
+        let peer = Some(IpAddr::V4(address));
+        state.admit(peer)?;
+        assert!(state.admit(peer).is_err(), "the budget is one connection");
+        client.terminate().await;
+    }
     Ok(())
 }
 
@@ -482,6 +670,58 @@ async fn upgrades_after_shutdown_begins_are_turned_away_without_admission() -> T
         assert_eq!(notice.session(), None);
         assert_eq!(close.get(..2), Some(GOING_AWAY.as_slice()));
     }
+    launched.stop().await
+}
+
+/// Sends an upgrade request with `Host: 127.0.0.1:<port>` and the optional
+/// `Origin`, and returns the response head.
+fn raw_upgrade(port: u16, origin: Option<&str>) -> io::Result<String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))?;
+    stream.set_read_timeout(Some(SOCKET_TIMEOUT))?;
+    let origin = origin.map_or_else(String::new, |origin| format!("Origin: {origin}\r\n"));
+    let request = format!(
+        "GET {EVENTS_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{origin}Connection: Upgrade\r\n\
+         Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {SAMPLE_KEY}\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes())?;
+    let mut head = Vec::new();
+    let mut byte = [0_u8; 1];
+    while !head.ends_with(b"\r\n\r\n") && head.len() < 4096 {
+        stream.read_exact(&mut byte)?;
+        head.extend(byte);
+    }
+    String::from_utf8(head).map_err(io::Error::other)
+}
+
+#[tokio::test]
+async fn a_refused_origin_gets_a_plain_403_before_the_upgrade() -> TestResult {
+    let launched = launch(ServerOptions::new(config(Realm::LocalNetwork, &[])?)).await?;
+    let port = launched.port;
+    let heads = tokio::task::spawn_blocking(move || -> io::Result<Vec<String>> {
+        let same_origin = format!("http://127.0.0.1:{port}");
+        [
+            Some(CROSS_SITE),
+            Some("null"),
+            Some(same_origin.as_str()),
+            None,
+        ]
+        .into_iter()
+        .map(|origin| raw_upgrade(port, origin))
+        .collect()
+    });
+    let heads = tokio::time::timeout(SOCKET_TIMEOUT, heads).await???;
+    let [cross_site, null, same_origin, terminal] = heads.as_slice() else {
+        return Err("expected four responses".into());
+    };
+    for refused in [cross_site, null] {
+        assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+        assert!(!refused.contains("Sec-WebSocket-Accept"), "{refused}");
+        assert!(!refused.to_ascii_lowercase().contains("upgrade: websocket"));
+    }
+    for accepted in [same_origin, terminal] {
+        assert!(accepted.starts_with("HTTP/1.1 101"), "{accepted}");
+    }
+    assert!(launched.state.registry().is_empty());
     launched.stop().await
 }
 

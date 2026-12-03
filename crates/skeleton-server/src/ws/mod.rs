@@ -21,13 +21,26 @@
 //!   unknown identifier is accepted at upgrade, so the route reveals nothing
 //!   about which sessions exist.
 //!
+//! # Origin check
+//!
+//! Both routes check the `Origin` header before any other upgrade work, as
+//! described in [`origin`]. Local mode accepts no `Origin`, which is how
+//! terminal clients connect, or an `Origin` whose host and port match the
+//! `Host` header. Hosted mode accepts only the Public_Origin derived from
+//! `LOCALCHAT_PUBLIC_URL`. Any other upgrade, including one from the opaque
+//! origin `null`, is answered with a plain `403 Forbidden` before the
+//! upgrade completes: no WebSocket opens, no `system.error` is sent, no
+//! rate-limit or connection budget is spent, and no task is tracked. The
+//! refusal is recorded with its route, mode, and reason, never with the
+//! `Origin` value.
+//!
 //! # Limits
 //!
 //! The WebSocket message and frame limits are set from
 //! [`SecurityLimits::max_frame_bytes`](crate::SecurityLimits::max_frame_bytes)
 //! before the upgrade completes, so an oversized message is refused before
-//! any decoding. Each upgrade spends one WebSocket-connection token from the
-//! peer's address scope. Over budget, the connection is upgraded, sent one
+//! any decoding. Each upgrade that passes the `Origin` check spends one
+//! WebSocket-connection token from the peer's address scope. Over budget, the connection is upgraded, sent one
 //! uncorrelated `system.error` with `RATE_LIMITED` or `CAPACITY_EXCEEDED`,
 //! and closed with close code 1013, so browser and terminal clients both
 //! see the typed limit error.
@@ -39,13 +52,16 @@
 //! closed with close code 1001 ("going away").
 
 pub(crate) mod connection;
+pub(crate) mod origin;
 mod socket;
 
 #[cfg(test)]
 mod tests;
 
 use connection::RouteScope;
+use origin::{check_origin, HeaderValue};
 
+use crate::diagnostics::{self, Route};
 use crate::state::ServiceState;
 use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome, Request};
@@ -98,24 +114,73 @@ impl<'r> FromRequest<'r> for PeerAddress {
     }
 }
 
+/// The `Origin` and `Host` headers of an upgrade request.
+///
+/// The guard never fails; [`allow_origin`] applies the policy, so the route
+/// decides how a refusal is answered and recorded.
+pub(crate) struct UpgradeOrigin<'r> {
+    origin: HeaderValue<'r>,
+    host: HeaderValue<'r>,
+}
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for UpgradeOrigin<'r> {
+    type Error = Infallible;
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        let headers = request.headers();
+        Outcome::Success(Self {
+            origin: HeaderValue::of(headers, "Origin"),
+            host: HeaderValue::of(headers, "Host"),
+        })
+    }
+}
+
+/// Applies the `Origin` policy for the server's deployment mode, and
+/// answers a refused upgrade with `403 Forbidden`.
+fn allow_origin(
+    service: &ServiceState,
+    headers: &UpgradeOrigin<'_>,
+    route: Route,
+) -> Result<(), Status> {
+    let config = service.config();
+    check_origin(
+        config.mode(),
+        config.public_origin(),
+        headers.origin,
+        headers.host,
+    )
+    .map_err(|rejection| {
+        diagnostics::origin_rejected(config.realm(), config.mode(), route, rejection);
+        Status::Forbidden
+    })
+}
+
 /// `GET /api/events`: a connection that is not yet in a session.
 #[rocket::get("/api/events")]
 pub(crate) fn events(
     ws: WebSocket,
+    origin: UpgradeOrigin<'_>,
     peer: PeerAddress,
     state: &State<ServiceState>,
-) -> Channel<'static> {
-    upgrade(ws, state.inner().clone(), RouteScope::Any, peer)
+) -> Result<Channel<'static>, Status> {
+    allow_origin(state.inner(), &origin, Route::Events)?;
+    Ok(upgrade(ws, state.inner().clone(), RouteScope::Any, peer))
 }
 
 /// `GET /api/sessions/<session>/events`: a connection for one session.
+///
+/// The `Origin` check runs before the session identifier is parsed, so a
+/// refused origin learns nothing about the identifier's form.
 #[rocket::get("/api/sessions/<session>/events")]
 pub(crate) fn session_events(
     session: &str,
     ws: WebSocket,
+    origin: UpgradeOrigin<'_>,
     peer: PeerAddress,
     state: &State<ServiceState>,
 ) -> Result<Channel<'static>, Status> {
+    allow_origin(state.inner(), &origin, Route::SessionEvents)?;
     let session_id = SessionId::parse(session).map_err(|_| Status::NotFound)?;
     Ok(upgrade(
         ws,

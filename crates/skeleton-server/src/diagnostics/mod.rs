@@ -34,6 +34,7 @@
 //! | `event_name_bytes` | The byte length of an unknown event name |
 //! | `error_code` | A stable protocol error code, such as `RATE_LIMITED` |
 //! | `limited_operation` | The rate-limited operation class, such as `pin_attempt` |
+//! | `origin_rejection` | `missing`, `null`, `malformed`, or `mismatch` |
 //! | `close_reason` | `shutdown`, `message_too_large`, `peer_closed`, or `transport_failed` |
 //! | `end_reason` | `host_closed`, `host_left`, `expired`, `shutdown`, or `unspecified` |
 //! | `timed_out`, `restored`, `tasks_finished` | Flags |
@@ -53,6 +54,7 @@
 //! | `connection.opened` | debug | `connection_id`, `route` |
 //! | `connection.closed` | debug | `connection_id`, `close_reason`, `timed_out` |
 //! | `connection.refused` | debug | `error_code`, `limited_operation`, `timed_out` |
+//! | `connection.origin_rejected` | debug | `mode`, `route`, `origin_rejection` |
 //! | `connection.declined` | debug | `timed_out` |
 //! | `connection.resynchronized` | debug | `connection_id`, `session_id`, `skipped`, `restored` |
 //! | `connection.disconnect_unrecorded` | warn | `connection_id`, `error_code` |
@@ -69,7 +71,8 @@
 //!
 //! Diagnostics never record PINs, reconnect credentials, upload tokens, file
 //! bytes, chat message bodies or fragments, display names, file names, MIME
-//! types, peer addresses, or any other client-supplied text. Secret and
+//! types, peer addresses, `Origin` or `Host` header values, or any other
+//! client-supplied text. Secret and
 //! content fields that clients submit are omitted entirely rather than
 //! replaced with a placeholder.
 //!
@@ -92,8 +95,9 @@
 #[cfg(test)]
 mod tests;
 
-use crate::config::ValidatedConfig;
+use crate::config::{DeploymentMode, ValidatedConfig};
 use crate::supervisor::{ShutdownReport, SweepReport};
+use crate::ws::origin::OriginRejection;
 use skeleton_core::{
     CloseReason, ConnectionId, DomainError, ErrorCode, EventType, LimitError, ProtocolError, Realm,
     SessionId,
@@ -314,6 +318,25 @@ pub(crate) fn connection_refused(realm: Realm, error: &DomainError, timed_out: b
         limited_operation = limited_operation(error),
         timed_out,
         "connection refused"
+    );
+}
+
+/// A WebSocket upgrade was refused with `403 Forbidden` because of its
+/// `Origin` header. Only the reason is recorded, never the header value.
+pub(crate) fn origin_rejected(
+    realm: Realm,
+    mode: DeploymentMode,
+    route: Route,
+    rejection: OriginRejection,
+) {
+    tracing::debug!(
+        target: TARGET,
+        kind = "connection.origin_rejected",
+        realm = realm.as_str(),
+        mode = mode.env_value(),
+        route = route.as_str(),
+        origin_rejection = rejection.as_str(),
+        "upgrade refused for its origin"
     );
 }
 

@@ -21,7 +21,7 @@
 //! | --- | --- | --- |
 //! | `PORT` | `8787` when absent | Required |
 //! | `LOCALCHAT_BIND_ADDR` | `127.0.0.1` when absent; any IP address | `0.0.0.0` only |
-//! | `LOCALCHAT_PUBLIC_URL` | Optional `http` or `https` URL | Optional `https` URL |
+//! | `LOCALCHAT_PUBLIC_URL` | Optional `http` or `https` URL | Required `https` URL |
 //! | `LOCALCHAT_DISCOVERY_ENABLED` | `false` when absent; `true` only for local network sessions | `false` only |
 //! | `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` | `false` when absent; `true` only for hosted web sessions | `false` when absent |
 //! | `LOCALCHAT_FILE_TRANSFER_ENABLED` | `false` when absent | `false` when absent |
@@ -30,8 +30,15 @@
 //!
 //! Boolean keys accept exactly `true` or `false`. Enabling LAN discovery
 //! only makes it available: the TUI still advertises or lists nearby
-//! sessions only after explicit user activation. `LOCALCHAT_PUBLIC_URL` is
-//! metadata; browsers derive request URLs from the page origin.
+//! sessions only after explicit user activation.
+//!
+//! `LOCALCHAT_PUBLIC_URL` is never a request base: browsers derive request
+//! URLs from the page origin. When it is set, the loader derives the
+//! Public_Origin from it ([`ValidatedConfig::public_origin`]): its scheme,
+//! lowercase host, and port with the scheme default applied, with any path
+//! discarded. In hosted mode the Public_Origin is the only `Origin` a
+//! WebSocket upgrade may carry, so hosted mode does not start without the
+//! URL. Local mode does not use it for upgrades.
 //!
 //! # Security limits
 //!
@@ -82,6 +89,7 @@ mod defaults;
 mod fields;
 pub mod keys;
 mod limits;
+pub(crate) mod origin;
 mod url;
 
 #[cfg(test)]
@@ -93,6 +101,7 @@ pub use defaults::{
     MAX_DURATION_SECS, MAX_FILE_NAME_BYTES, MAX_FRAME_BYTES_LIMIT,
 };
 pub use limits::SecurityLimits;
+pub use origin::{Scheme, WebOrigin};
 pub use url::{PublicUrl, MAX_PUBLIC_URL_BYTES};
 
 use fields::{invalid, parse_port, Fields, RawConfig};
@@ -106,7 +115,7 @@ const IP_ADDRESS: &str = "an IPv4 or IPv6 address";
 const HOSTED_BIND: &str = "0.0.0.0 in hosted mode";
 const PORT_NUMBER: &str = "a TCP port from 1 through 65535";
 const HOSTED_PORT: &str = "a TCP port from 1 through 65535; required in hosted mode";
-const HOSTED_URL: &str = "an https URL in hosted mode";
+const HOSTED_URL: &str = "an https URL; required in hosted mode";
 const DISCOVERY_SCOPE: &str = "false or unset outside local network sessions in local mode";
 const PUBLIC_SESSIONS_SCOPE: &str = "false or unset for local network sessions";
 const TRANSFER_DIR_FORM: &str = "an absolute directory path without .. components";
@@ -242,10 +251,18 @@ impl ValidatedConfig {
         self.bind
     }
 
-    /// Returns the configured public base URL, if any.
+    /// Returns the configured public base URL. Always present in hosted
+    /// mode; optional in local mode.
     #[must_use]
     pub const fn public_url(&self) -> Option<&PublicUrl> {
         self.public_url.as_ref()
+    }
+
+    /// Returns the Public_Origin derived from the public base URL, if one
+    /// is configured. Always present in hosted mode.
+    #[must_use]
+    pub fn public_origin(&self) -> Option<&WebOrigin> {
+        self.public_url.as_ref().map(PublicUrl::origin)
     }
 
     /// Returns the optional capabilities this server enables.
@@ -287,12 +304,19 @@ fn listener(fields: &Fields<'_>) -> Result<SocketAddr, ConfigurationError> {
     Ok(SocketAddr::new(ip, port))
 }
 
+/// Reads the optional public base URL. Hosted mode requires an `https` URL,
+/// because its Public_Origin authorizes WebSocket upgrades.
 fn public_url(fields: &Fields<'_>) -> Result<Option<PublicUrl>, ConfigurationError> {
+    let hosted = fields.mode() == DeploymentMode::Hosted;
     let Some(value) = fields.get(keys::PUBLIC_URL) else {
-        return Ok(None);
+        return if hosted {
+            Err(invalid(keys::PUBLIC_URL, HOSTED_URL))
+        } else {
+            Ok(None)
+        };
     };
     let url = PublicUrl::parse(value)?;
-    if fields.mode() == DeploymentMode::Hosted && !url.is_https() {
+    if hosted && !url.is_https() {
         return Err(invalid(keys::PUBLIC_URL, HOSTED_URL));
     }
     Ok(Some(url))
