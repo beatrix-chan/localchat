@@ -9,4 +9,6 @@ publish.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+ratatui.workspace = true
 skeleton-core = { path = "../skeleton-core" }
+thiserror.workspace = true

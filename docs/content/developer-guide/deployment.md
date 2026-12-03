@@ -12,4 +12,14 @@ Plan (from `.kiro/steering/deployment.md`):
 - LAN discovery off. Strict limits. All state in memory.
 - Never deploy `apps/localchat-tui`.
 
-Planned variables: `PORT`, `LOCALCHAT_ENV`, `LOCALCHAT_BIND_ADDR`, `LOCALCHAT_PUBLIC_URL`, `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, `LOCALCHAT_MAX_PARTICIPANTS`, `LOCALCHAT_MAX_MESSAGE_BYTES`, `LOCALCHAT_MAX_UPLOAD_BYTES`, `LOCALCHAT_MAX_NAME_CHANGES`, `RUST_LOG`. No code reads them yet.
+Variables: `PORT`, `LOCALCHAT_ENV`, `LOCALCHAT_BIND_ADDR`, `LOCALCHAT_PUBLIC_URL`, `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, and the `LOCALCHAT_MAX_*` limits. `skeleton-server` validates them; the full list is in `crates/skeleton-server/src/config/keys.rs`. Only LocalChat TUI uses them today, for its embedded server. `RUST_LOG` is not read *(planned)*.
+
+## LocalChat TUI as a local binary
+
+LocalChat TUI is distributed as a local binary only:
+
+```sh
+cargo build --release -p localchat-tui
+```
+
+Copy `target/release/localchat-tui` (`localchat-tui.exe` on Windows) to the device. It embeds its logo and needs no other files. It reads the same `LOCALCHAT_*` variables in local mode; `--bind` and `--port` override `LOCALCHAT_BIND_ADDR` and `PORT`.

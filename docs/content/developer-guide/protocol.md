@@ -2,7 +2,15 @@
 title = "Protocol"
 +++
 
-Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JSON over WebSocket. No server speaks it yet; the codec and types exist.
+Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JSON over WebSocket. `skeleton-server` serves it at `/api/events` and `/api/sessions/<session>/events`, and LocalChat TUI speaks it as a client.
+
+## How LocalChat TUI uses it
+
+1. The client connects to `ws://HOST:PORT/api/events`. Every command carries a fresh `request_id`.
+2. Create session sends `session.create` with `"session": null`. The host receives `session.created` with its participant ID, the PIN, a reconnect credential, and the session snapshot; the envelope names the session.
+3. Join session sends `session.join` with `"session": null` and the PIN. The joiner receives `session.join_pending`; the host receives `session.join_request` and answers with `session.join_approve` or `session.join_reject`. On approval the joiner receives `session.joined` and `chat.history`.
+4. Later commands, such as `chat.send`, `session.leave`, and `session.close`, name the session from `session.created` or `session.joined`.
+5. After a dropped connection the client sends `session.reconnect` with that session and the reconnect credential. A restored participant receives `session.joined` with `"restored": true`.
 
 ## Envelope
 

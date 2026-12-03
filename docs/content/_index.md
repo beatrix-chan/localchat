@@ -5,7 +5,7 @@ sort_by = "weight"
 
 LocalChat is a Rust project for temporary chat sessions with a six-digit PIN. Sessions live in memory only.
 
-**Status: early development.** Only the shared foundation crate (skeleton-core) is built. Neither app can create or join a session yet. Pages say plainly what is built and what is planned.
+**Status: early development.** The shared crates `skeleton-core`, `skeleton-server`, and `skeleton-tui` are built, and LocalChat TUI can create and join local network sessions and chat. LocalChat Web is not built yet. Pages say plainly what is built and what is planned.
 
 - [User manual](@/user-manual/_index.md)
 - [Developer guide](@/developer-guide/_index.md)
