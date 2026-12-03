@@ -326,7 +326,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Exercise host approval, private failure responses, invite outcomes, legal and rejected moves, game conclusions, accessible controls, and narrow-screen chat access.
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 9.8, 17.4, 17.10_
 
-- [ ] 12. Checkpoint - Verify the core capability gate for both products
+- [x] 12. Checkpoint - Verify the core capability gate for both products
   - Ensure both products pass identity, session, presence, chat, PIN, and tic-tac-toe integration tests independently, ask the user if questions arise.
 
 - [ ] 13. Implement the post-development terminology and capability-parity harness
