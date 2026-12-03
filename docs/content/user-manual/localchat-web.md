@@ -1,5 +1,6 @@
 +++
 title = "LocalChat Web"
+weight = 4
 +++
 
 LocalChat Web is a browser app for hosted web sessions. It is meant to run as a limited public demo on Render. That deployment is not set up yet *(planned)*; today you run it yourself, see [Development setup](@/developer-guide/development-setup.md).

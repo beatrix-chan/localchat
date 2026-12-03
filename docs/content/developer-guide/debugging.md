@@ -1,5 +1,6 @@
 +++
 title = "Debugging"
+weight = 4
 +++
 
 ## LocalChat TUI

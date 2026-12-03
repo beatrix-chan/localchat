@@ -1,5 +1,6 @@
 +++
 title = "LocalChat TUI"
+weight = 3
 +++
 
 LocalChat TUI is a terminal app for local network sessions. The person who creates a session hosts it on their own device; others on the same network join it from their own LocalChat TUI. It does not connect to hosted web sessions.

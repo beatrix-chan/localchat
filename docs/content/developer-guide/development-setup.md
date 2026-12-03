@@ -1,5 +1,6 @@
 +++
 title = "Development setup"
+weight = 2
 +++
 
 Install [Rust](https://rust-lang.org/). Install [Zola](https://www.getzola.org/) only to build these docs.

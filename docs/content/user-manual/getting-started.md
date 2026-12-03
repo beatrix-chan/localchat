@@ -1,5 +1,6 @@
 +++
 title = "Getting started"
+weight = 1
 +++
 
 ## What LocalChat is

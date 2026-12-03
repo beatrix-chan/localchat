@@ -1,5 +1,6 @@
 +++
 title = "Security"
+weight = 7
 +++
 
 ## Built in `skeleton-core` and `skeleton-server`

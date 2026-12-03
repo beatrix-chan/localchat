@@ -1,5 +1,6 @@
 +++
 title = "Display names"
+weight = 2
 +++
 
 Generated display names look like `brave-otter-42`: an adjective, an animal, and two digits from `00` through `99`. The name comes from a secure random source, never from your account, device name, or hardware.

@@ -1,5 +1,6 @@
 +++
 title = "Troubleshooting"
+weight = 9
 +++
 
 These answers are for LocalChat TUI.

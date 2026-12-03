@@ -1,5 +1,6 @@
 +++
 title = "Tic-tac-toe"
+weight = 7
 +++
 
 > **Not available yet.** The game rules are built into the shared code, but neither app lets you play yet.

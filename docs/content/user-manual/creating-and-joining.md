@@ -1,5 +1,6 @@
 +++
 title = "Creating and joining"
+weight = 5
 +++
 
 These steps are for LocalChat TUI. For hosted web sessions in a browser, see [LocalChat Web](@/user-manual/localchat-web.md).

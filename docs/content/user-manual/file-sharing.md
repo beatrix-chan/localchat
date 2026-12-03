@@ -1,5 +1,6 @@
 +++
 title = "File sharing"
+weight = 8
 +++
 
 > **Not available yet.** Neither app can send files.

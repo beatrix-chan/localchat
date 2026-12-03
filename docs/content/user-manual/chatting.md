@@ -1,5 +1,6 @@
 +++
 title = "Chatting"
+weight = 6
 +++
 
 These steps are for LocalChat TUI. For chat in a browser, see [LocalChat Web](@/user-manual/localchat-web.md).
