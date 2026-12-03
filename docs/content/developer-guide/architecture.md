@@ -26,7 +26,7 @@ Clock and random source are injected, so tests are deterministic.
 
 `TuiModel` holds all terminal state: the display-name screen, Join session form, connection state, the session's canonical presence, bounded chat history with a scroll anchor, the message field, Tic-tac-toe view state, and the status line. `keymap::map_key` turns crossterm key events into `TuiAction` values. The model reduces actions, server events, and connection reports, and returns `TuiEffect` values. The application performs those effects: networking, the local server, secure random names, and saving the display name. `render` draws the model; the layout depends only on the frame size.
 
-The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Tic-tac-toe, Nearby sessions, and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on.
+The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on.
 
 ## Inside `skeleton-web`
 
@@ -45,7 +45,9 @@ The model never authorizes anything. Commands go to the server, and only server 
 | `connection.js` | One WebSocket carrying JSON text frames. |
 | `endpoints.js` | HTTP base is `window.location.origin`; WebSocket base maps `http` to `ws` and `https` to `wss`. |
 
-A chat draft is cleared only when the server answers its `request_id` with `chat.sent`; a typed error keeps the text. Tic-tac-toe and Files stay in the action bar with `aria-disabled="true"` and announce why while unavailable. Below 768 CSS pixels (`WIDE_LAYOUT_MIN_WIDTH_PX`) Participants collapse behind a `Participants` disclosure button.
+A chat draft is cleared only when the server answers its `request_id` with `chat.sent`; a typed error keeps the text. A `system.error` shows the safe message, the retry delay when `retry_after_ms` is present, and the code, for example `It is not your turn. (NOT_YOUR_TURN)`; an unrecognized code shows only the fixed fallback text. Tic-tac-toe and Files stay in the action bar with `aria-disabled="true"` and announce why while the application has not set them `Available` in `WebFeatures`. Below 768 CSS pixels (`WIDE_LAYOUT_MIN_WIDTH_PX`) Participants collapse behind a `Participants` disclosure button.
+
+Tic-tac-toe in the shell: each other participant gets an **Invite** button (`game.invite`), hidden while the local participant plays an active game or waits on an invitation it sent. The reducer keeps only invitations and games that involve the local participant, and a `game.state` or `game.finished` for its two players drops their invitations, as the TUI view does. The Tic-tac-toe panel lists invitations with **Accept** (`game.accept`) and **Decline** (`game.decline`), and the shell opens the panel for a new incoming invitation or a new game. Board cells are buttons named by row, column, mark, and winning line. They are `aria-disabled` only when the game is concluded or the local participant is not a player; turn and occupancy are left to the server, which answers with a typed error. While the panel is open, the session element carries `data-game-open`, and below 768 pixels the application stylesheet shortens the Chat log so Chat history stays in its own region above the board.
 
 `StylingPath` picks the framework tags placed before the application stylesheet: daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr (default), Tailwind only, or none. Layout, `[hidden]`, focus outlines, and the visually hidden label class live in the application stylesheet, so they do not depend on the CDN.
 

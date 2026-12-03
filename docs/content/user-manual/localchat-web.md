@@ -27,9 +27,11 @@ The server must allow new sessions. Under **Server** in the Participants area, *
 
 ## Join session
 
-Type the PIN and choose **Join session**. Wait for the host to approve you. **Cancel** stops waiting. A wrong PIN, a full session, or a rejected request shows a typed error. The message never says whether a session exists.
+Type the PIN and choose **Join session**. The page says it is waiting for the host to approve your join request. **Cancel** stops waiting.
 
-The host sees each request under **Join requests** in Participants, with **Approve** and **Reject** buttons.
+If the join fails, you return to the start screen and the error area shows the message with its code, for example `(SESSION_UNAVAILABLE)`, `(JOIN_REJECTED)`, `(SESSION_FULL)`, or `(RATE_LIMITED)` with the number of seconds to wait. A wrong or expired PIN gets the same message as a PIN with no session, so the message never says whether a session exists. The codes are explained in [Creating and joining](@/user-manual/creating-and-joining.md).
+
+The host sees each request under **Join requests** in Participants, and the status area announces it. **Approve** admits the person and **Reject** turns them away. If the session is full when you approve, the error area shows `SESSION_FULL` and the request stays in the list.
 
 ## Chat and participants
 
@@ -47,4 +49,8 @@ The server accepts a live connection only from its own page. Open LocalChat Web 
 
 **Leave session** takes you back to the start screen. The host also sees **End session**, which ends the session for everyone after a confirmation. When a session ends, the server deletes its chat, participants, and PIN.
 
-**Tic-tac-toe** and **Files** are in the action bar but not available in this version *(planned)*. LAN discovery is never available in LocalChat Web.
+## Tic-tac-toe
+
+**Tic-tac-toe** in the action bar opens and closes the board. See [Tic-tac-toe](@/user-manual/tic-tac-toe.md) for inviting, answering, and playing.
+
+**Files** is in the action bar but not available in this version *(planned)*. LAN discovery is never available in LocalChat Web.

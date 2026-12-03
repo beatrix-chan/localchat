@@ -9,7 +9,7 @@ LocalChat is for temporary chat. Ephemeral means a session exists only in memory
 
 ## Status
 
-LocalChat TUI works for local network sessions, and LocalChat Web works for hosted web sessions in a browser: display names, creating and joining with a PIN and host approval, participants, and chat. LocalChat TUI also has Tic-tac-toe. The Render public demo, Tic-tac-toe in LocalChat Web, Nearby sessions, and file sharing are not available yet *(planned)*.
+LocalChat TUI works for local network sessions, and LocalChat Web works for hosted web sessions in a browser: display names, creating and joining with a PIN and host approval, participants, and chat. Both apps also have Tic-tac-toe. The Render public demo, Nearby sessions, and file sharing are not available yet *(planned)*.
 
 ## Requirements
 
