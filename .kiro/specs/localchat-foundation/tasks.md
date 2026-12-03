@@ -310,7 +310,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - Ensure each product independently passes identity, session, presence, and chat integration tests with only its relevant shared crates, ask the user if questions arise.
 
 - [ ] 11. Add PIN hardening and tic-tac-toe to each product independently
-  - [ ] 11.1 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat TUI
+  - [x] 11.1 Integrate PIN privacy, host approval, and tic-tac-toe into LocalChat TUI
     - Wire pending join approval/rejection, capacity and rate outcomes, invitations, game controls, canonical game rendering, and chat-preserving game overlays into the TUI only.
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 8.9, 11.1, 11.2, 11.3, 11.11_
 
