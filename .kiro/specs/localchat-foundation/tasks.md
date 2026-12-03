@@ -330,7 +330,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - Ensure both products pass identity, session, presence, chat, PIN, and tic-tac-toe integration tests independently, ask the user if questions arise.
 
 - [ ] 13. Implement the post-development terminology and capability-parity harness
-  - [ ] 13.1 Add independent canonical fixture runners and normalized result comparison
+  - [x] 13.1 Add independent canonical fixture runners and normalized result comparison
     - Run the shared event catalog separately through each completed product adapter and compare normalized participant, connection, chat, game, transfer-capability, and error outcomes.
     - Add source/manifest checks that prevent parity from introducing cross-application imports, fixtures, assets, or build dependencies.
     - _Requirements: 1.1, 1.2, 2.7, 2.8, 17.10, 17.11_
