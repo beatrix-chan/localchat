@@ -16,7 +16,7 @@
 import { openConnection } from "./connection.js";
 import { deriveEndpoints } from "./endpoints.js";
 import { commands } from "./protocol.js";
-import { featureStatus, initialState, isHost, reduce } from "./reducer.js";
+import { featureStatus, incomingInvitation, initialState, isHost, reduce } from "./reducer.js";
 import { bindView, render } from "./render.js";
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 16000];
@@ -88,20 +88,47 @@ export function mountShell(root, hooks = {}) {
     target?.focus();
   }
 
+  // Where focus goes when the control that had it disappears, such as an
+  // answered join request or invitation.
+  let focusFallback = null;
+
   function update() {
     render(view, state, ui);
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (focusFallback && lost && state.screen === "session") {
+      focus(focusFallback === "#game-heading" && !ui.gameOpen ? "#action-game" : focusFallback);
+      focusFallback = null;
+    }
+  }
+
+  // Opens the board for a new invitation to the local participant or a new
+  // game they play. Focus stays where it is; the status region announces
+  // the change.
+  function openGameFor(previous) {
+    if (featureStatus(state, "tic-tac-toe") !== "available" || !state.session) {
+      return;
+    }
+    const invited = incomingInvitation(state);
+    const newInvitation = invited && invited.invitationId !== incomingInvitation(previous)?.invitationId;
+    const newGame = state.game && state.game.gameId !== previous.game?.gameId;
+    if (newInvitation || newGame) {
+      ui.gameOpen = true;
+    }
   }
 
   function dispatch(input) {
+    const previous = state;
     const previousScreen = state.screen;
     const result = reduce(state, input);
     state = result.state;
     for (const effect of result.effects) {
       perform(effect);
     }
+    openGameFor(previous);
     if (state.screen !== "session") {
       ui.gameOpen = false;
       ui.participantsExpanded = false;
+      focusFallback = null;
     }
     if (state.screen !== "name") {
       ui.editingName = false;
@@ -328,6 +355,7 @@ export function mountShell(root, hooks = {}) {
       return;
     }
     const id = button.dataset.joinRequestId;
+    focusFallback = "#participants-heading";
     send(
       button.dataset.action === "approve-join"
         ? commands.approveJoin(state.session.id, id)
@@ -347,12 +375,50 @@ export function mountShell(root, hooks = {}) {
     update();
     focus("#action-game");
   });
+  $("#participant-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='invite-game']");
+    if (!button || !state.session || unavailableNotice("tic-tac-toe", "Tic-tac-toe")) {
+      return;
+    }
+    // The server decides whether this participant can be invited.
+    focusFallback = "#participants-heading";
+    send(commands.inviteTicTacToe(state.session.id, button.dataset.participantId));
+  });
+  $("#invitation-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button || !state.session) {
+      return;
+    }
+    const id = button.dataset.invitationId;
+    focusFallback = "#game-heading";
+    send(
+      button.dataset.action === "accept-invitation"
+        ? commands.acceptInvitation(state.session.id, id)
+        : commands.declineInvitation(state.session.id, id),
+    );
+  });
   $("#game-board").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action='game-move']");
-    if (!button || !state.session || !state.game) {
+    if (!button || button.getAttribute("aria-disabled") === "true" || !state.session || !state.game) {
       return;
     }
     send(commands.moveTicTacToe(state.session.id, state.game.gameId, Number(button.dataset.cell)));
+  });
+  // Arrow keys move focus between board cells; Enter or Space places a mark.
+  $("#game-board").addEventListener("keydown", (event) => {
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
+    const button = event.target.closest("button[data-cell]");
+    if (!button || !Object.hasOwn(steps, event.key)) {
+      return;
+    }
+    const cell = Number(button.dataset.cell);
+    const step = steps[event.key];
+    const target = cell + step;
+    const sameRow = Math.abs(step) !== 1 || Math.floor(target / 3) === Math.floor(cell / 3);
+    if (target >= 0 && target < 9 && sameRow) {
+      event.preventDefault();
+      $(`#game-board button[data-cell='${target}']`)?.focus();
+    }
   });
   $("#action-files").addEventListener("click", () => {
     if (!unavailableNotice("file-transfer", "File transfer")) {

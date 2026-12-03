@@ -69,8 +69,12 @@ fn the_page_identifies_the_public_demo_and_shows_every_required_label() -> TestR
         "<span class=\"lc-context-item\">Hosted web session</span>",
         "<span class=\"lc-context-item\">Public demo</span>",
         "data-realm=\"hosted_web\"",
-        "data-feature-tic-tac-toe=\"planned\"",
+        "data-feature-tic-tac-toe=\"available\"",
+        "data-feature=\"tic-tac-toe\">Tic-tac-toe</button>",
         "data-feature-file-transfer=\"planned\"",
+        "data-feature=\"file-transfer\" aria-disabled=\"true\"",
+        "id=\"game-panel\"",
+        "id=\"invitation-list\"",
         "<dt>LAN discovery</dt><dd>Off</dd>",
         "<dt>Sessions</dt><dd>Temporary, kept in memory only</dd>",
     ] {
@@ -215,6 +219,18 @@ fn the_stylesheet_and_every_module_are_served() -> TestResult {
         Status::NotFound
     );
     assert!(page(&client)?.contains("<script type=\"module\" src=\"/assets/app/app.js\"></script>"));
+    Ok(())
+}
+
+#[test]
+fn narrow_screens_keep_chat_history_beside_an_open_board() -> TestResult {
+    let narrow = STYLESHEET
+        .split("@media (max-width: 767.98px)")
+        .nth(1)
+        .ok_or("missing the narrow-screen rules")?;
+    assert!(narrow.contains(".lc-session[data-game-open] .lc-chat-log"));
+    assert!(narrow.contains("max-height: 30dvh"));
+    assert!(STYLESHEET.contains(".lc-cell-win"));
     Ok(())
 }
 

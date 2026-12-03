@@ -486,7 +486,12 @@ aria-expanded=\"false\" aria-controls=\"participants-region\" hidden>{PARTICIPAN
 <section id=\"game-panel\" class=\"lc-game bg-base-200\" aria-labelledby=\"game-heading\" hidden>\n\
 <h3 id=\"game-heading\" class=\"font-semibold\" tabindex=\"-1\">{TIC_TAC_TOE}</h3>\n\
 <p id=\"game-status\" aria-live=\"polite\"></p>\n\
-<div id=\"game-board\" class=\"lc-board\" role=\"group\" aria-label=\"{TIC_TAC_TOE} board\"></div>\n\
+<section id=\"game-invitations\" aria-labelledby=\"invitations-heading\" hidden>\n\
+<h4 id=\"invitations-heading\" class=\"font-semibold\">Invitations</h4>\n\
+<ul id=\"invitation-list\" class=\"lc-list\"></ul>\n\
+</section>\n\
+<p id=\"game-hint\" class=\"text-sm\"></p>\n\
+<div id=\"game-board\" class=\"lc-board\" role=\"group\" aria-label=\"{TIC_TAC_TOE} board\" hidden></div>\n\
 <p><button id=\"close-game\" type=\"button\" class=\"btn btn-sm\">Close board</button></p>\n\
 </section>\n\
 <form id=\"composer\" class=\"lc-composer\" aria-label=\"Message composer\" novalidate>\n\

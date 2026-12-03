@@ -6,7 +6,15 @@
 // Lists are updated in place by key, so focus on a list control and the
 // chat scroll position survive updates.
 
-import { featureStatus, isHost, participantName } from "./reducer.js";
+import {
+  canInvite,
+  featureStatus,
+  incomingInvitation,
+  isHost,
+  outgoingInvitation,
+  ownMark,
+  participantName,
+} from "./reducer.js";
 import { captureViewport, restoreViewport } from "./viewport.js";
 
 const STATUS_CLASSES = {
@@ -88,8 +96,8 @@ export function bindView(root) {
     "generate-name", "name-form", "name-input", "current-name", "waiting-message",
     "participants-toggle", "participant-count", "participants-region",
     "participant-list", "pending-section", "pending-list", "chat-log", "chat-empty",
-    "game-panel", "game-status", "game-board", "action-game", "action-files",
-    "action-end",
+    "game-panel", "game-status", "game-invitations", "invitation-list", "game-hint",
+    "game-board", "action-game", "action-files", "action-end",
   ];
   const view = { root, lastStatus: 0 };
   for (const id of ids) {
@@ -137,20 +145,25 @@ function waitingText(state) {
   }
 }
 
-function createParticipant() {
+function createParticipant(participant) {
   const item = element("li", "lc-participant");
+  const invite = element("button", "btn btn-xs", "Invite");
+  invite.type = "button";
+  invite.dataset.action = "invite-game";
+  invite.dataset.participantId = participant.participantId;
   item.append(
     element("span", "lc-participant-name font-semibold"),
     element("span", "lc-participant-role badge badge-sm badge-primary"),
     element("span", "lc-participant-self badge badge-sm badge-ghost", "you"),
     element("span", "lc-participant-connection text-sm"),
+    invite,
   );
   return item;
 }
 
 function updateParticipant(state) {
   return (item, participant) => {
-    const [name, role, self, connection] = item.children;
+    const [name, role, self, connection, invite] = item.children;
     setText(name, participant.displayName);
     setText(role, "host");
     role.hidden = participant.role !== "host";
@@ -160,6 +173,8 @@ function updateParticipant(state) {
       connection,
       participant.connection === "connected" ? "Connected" : "Disconnected, may reconnect",
     );
+    invite.hidden = !canInvite(state, participant.participantId);
+    invite.setAttribute("aria-label", `Invite ${participant.displayName} to Tic-tac-toe`);
   };
 }
 
@@ -242,33 +257,90 @@ function renderSession(view, state, ui) {
   renderGame(view, state, ui);
 }
 
-function gameStatusText(state, game) {
+function playerName(state, participantId) {
+  return participantId === state.session?.participantId
+    ? "you"
+    : participantName(state, participantId) ?? "A participant";
+}
+
+const RESULT_TEXT = {
+  drawn: "Draw.",
+  timed_out: "The game timed out.",
+};
+
+// Describes the canonical game: players and marks, then whose turn it is
+// or how the game ended.
+export function gameStatusText(state, game) {
   if (!game) {
     return "No game in progress.";
   }
   const players = game.players
-    .map((player) => `${participantName(state, player.participantId) ?? "A participant"} (${player.mark})`)
+    .map((player) => `${playerName(state, player.participantId)} (${player.mark})`)
     .join(" vs ");
-  if (game.status === "active") {
-    const turn = game.turn === state.session.participantId
-      ? "your turn"
-      : `${participantName(state, game.turn) ?? "A participant"}'s turn`;
-    return `${players}. Active, ${turn}.`;
+  switch (game.status) {
+    case "active":
+      return game.turn === state.session.participantId
+        ? `${players}. Your turn, you play ${ownMark(state, game)}.`
+        : `${players}. ${participantName(state, game.turn) ?? "A participant"}'s turn.`;
+    case "won":
+      return game.winnerId === state.session.participantId
+        ? `${players}. You won.`
+        : `${players}. ${participantName(state, game.winnerId) ?? "A participant"} won.`;
+    case "abandoned":
+      return `${players}. Ended: ${playerName(state, game.abandonedBy)} left the game.`;
+    default:
+      return `${players}. ${RESULT_TEXT[game.status] ?? "Ended."}`;
   }
-  return `${players}. ${game.status === "won" ? "Won" : game.status === "drawn" ? "Draw" : "Ended"}.`;
 }
 
-function renderGame(view, state, ui) {
-  const open = ui.gameOpen && featureStatus(state, "tic-tac-toe") === "available";
-  view.gamePanel.hidden = !open;
-  if (!open) {
-    return;
+function createInvitation(invitation) {
+  const row = element("li", "lc-invitation");
+  row.append(element("span", "lc-invitation-text"));
+  for (const [label, action, className] of [
+    ["Accept", "accept-invitation", "btn btn-sm btn-primary"],
+    ["Decline", "decline-invitation", "btn btn-sm"],
+  ]) {
+    const button = element("button", className, label);
+    button.type = "button";
+    button.dataset.action = action;
+    button.dataset.invitationId = invitation.invitationId;
+    row.append(button);
   }
+  return row;
+}
+
+function updateInvitation(state) {
+  return (row, invitation) => {
+    const [text, accept, decline] = row.children;
+    const incoming = invitation.inviteeId === state.session.participantId;
+    const inviter = participantName(state, invitation.inviterId) ?? "A participant";
+    const invitee = participantName(state, invitation.inviteeId) ?? "a participant";
+    setText(text, incoming ? `${inviter} invited you.` : `Waiting for ${invitee} to answer.`);
+    accept.hidden = !incoming;
+    decline.hidden = !incoming;
+    accept.setAttribute("aria-label", `Accept the Tic-tac-toe invitation from ${inviter}`);
+    decline.setAttribute("aria-label", `Decline the Tic-tac-toe invitation from ${inviter}`);
+  };
+}
+
+function gameHint(state) {
+  if (state.game?.status === "active") {
+    return "Choose an empty cell to place your mark. The server checks every move.";
+  }
+  if (incomingInvitation(state) || outgoingInvitation(state)) {
+    return "";
+  }
+  return "To play, choose Invite next to a participant in Participants.";
+}
+
+const CELL_COUNT = 9;
+
+function renderBoard(view, state) {
   const game = state.game;
-  setText(view.gameStatus, gameStatusText(state, game));
-  if (view.gameBoard.children.length !== 9) {
+  view.gameBoard.hidden = !game;
+  if (view.gameBoard.children.length !== CELL_COUNT) {
     view.gameBoard.replaceChildren();
-    for (let cell = 0; cell < 9; cell += 1) {
+    for (let cell = 0; cell < CELL_COUNT; cell += 1) {
       const button = element("button", "lc-cell btn btn-square btn-lg");
       button.type = "button";
       button.dataset.action = "game-move";
@@ -276,14 +348,50 @@ function renderGame(view, state, ui) {
       view.gameBoard.append(button);
     }
   }
+  const winning = new Set(game?.line ?? []);
+  // Cells stay focusable so the board can be reviewed. They are marked
+  // aria-disabled only when no move can be sent at all: the game ended or
+  // the local participant does not play it. Turn and occupancy are left to
+  // the server, which answers an illegal move with a typed error.
+  const playable = game?.status === "active" && ownMark(state, game) !== null;
   [...view.gameBoard.children].forEach((button, cell) => {
     const mark = game?.board[cell] ?? null;
     setText(button, mark ?? "");
     const row = Math.floor(cell / 3) + 1;
     const column = (cell % 3) + 1;
-    button.setAttribute("aria-label", `Row ${row}, column ${column}: ${mark ?? "empty"}`);
-    button.disabled = !game || game.status !== "active";
+    const suffix = winning.has(cell) ? ", winning line" : "";
+    button.setAttribute("aria-label", `Row ${row}, column ${column}: ${mark ?? "empty"}${suffix}`);
+    button.classList.toggle("lc-cell-win", winning.has(cell));
+    if (playable) {
+      button.removeAttribute("aria-disabled");
+    } else {
+      button.setAttribute("aria-disabled", "true");
+    }
   });
+}
+
+function renderGame(view, state, ui) {
+  const open = ui.gameOpen && featureStatus(state, "tic-tac-toe") === "available";
+  view.gamePanel.hidden = !open;
+  // Lets the narrow layout keep Chat history in its own region beside the
+  // open board.
+  view.sessionScreen.toggleAttribute("data-game-open", open);
+  if (!open) {
+    return;
+  }
+  setText(view.gameStatus, gameStatusText(state, state.game));
+  view.gameInvitations.hidden = state.invitations.length === 0;
+  reconcile(
+    view.invitationList,
+    state.invitations,
+    (item) => item.invitationId,
+    createInvitation,
+    updateInvitation(state),
+  );
+  const hint = gameHint(state);
+  setText(view.gameHint, hint);
+  view.gameHint.hidden = hint === "";
+  renderBoard(view, state);
 }
 
 // Renders the view model and local UI state.

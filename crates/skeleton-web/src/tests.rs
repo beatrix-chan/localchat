@@ -274,6 +274,66 @@ fn optional_features_are_gated_but_remain_reachable() -> TestResult {
 }
 
 #[test]
+fn the_game_panel_has_labelled_invitations_hint_and_board_regions() -> TestResult {
+    let page = render_shell(&options()?)?;
+    let panel = page
+        .split("<section id=\"game-panel\"")
+        .nth(1)
+        .and_then(|rest| rest.split("<form id=\"composer\"").next())
+        .ok_or("missing game panel")?;
+    for fragment in [
+        "aria-labelledby=\"game-heading\" hidden>",
+        "<h3 id=\"game-heading\" class=\"font-semibold\" tabindex=\"-1\">Tic-tac-toe</h3>",
+        "<p id=\"game-status\" aria-live=\"polite\"></p>",
+        "<section id=\"game-invitations\" aria-labelledby=\"invitations-heading\" hidden>",
+        "<ul id=\"invitation-list\" class=\"lc-list\"></ul>",
+        "<p id=\"game-hint\"",
+        "id=\"game-board\" class=\"lc-board\" role=\"group\" aria-label=\"Tic-tac-toe board\" hidden>",
+        "<button id=\"close-game\" type=\"button\"",
+    ] {
+        assert!(panel.contains(fragment), "missing {fragment}");
+    }
+    // Chat stays its own labelled region, before the board in reading order.
+    let chat = page.find("id=\"chat-region\"").ok_or("missing chat")?;
+    let game = page.find("id=\"game-panel\"").ok_or("missing game")?;
+    assert!(chat < game);
+    Ok(())
+}
+
+#[test]
+fn game_controls_send_commands_and_render_only_canonical_state() {
+    let shell = module("shell.js");
+    for wiring in [
+        "commands.inviteTicTacToe(",
+        "commands.acceptInvitation(",
+        "commands.declineInvitation(",
+        "commands.moveTicTacToe(",
+        "\"#invitation-list\"",
+        "\"#participant-list\"",
+        "ArrowLeft",
+    ] {
+        assert!(shell.contains(wiring), "shell.js is missing {wiring}");
+    }
+    let render = module("render.js");
+    for fragment in [
+        "toggleAttribute(\"data-game-open\"",
+        "\"aria-disabled\"",
+        ", winning line",
+        "Invite ${participant.displayName} to Tic-tac-toe",
+    ] {
+        assert!(render.contains(fragment), "render.js is missing {fragment}");
+    }
+    // The board never uses the native disabled property, so cells stay
+    // focusable for review after a game ends.
+    assert!(!render.contains("button.disabled"));
+    let reducer = module("reducer.js");
+    // Games and invitations that do not involve the local participant are
+    // ignored, and errors carry their typed code.
+    assert!(reducer.contains("function storeGame("));
+    assert!(reducer.contains("export function errorText("));
+}
+
+#[test]
 fn name_input_is_bounded_by_the_core_name_policy() -> TestResult {
     let mut shell = options()?;
     shell.name_policy = NamePolicy::new(40)?;
@@ -303,7 +363,10 @@ fn protocol_commands_use_only_client_events_from_the_catalog() {
         .skip(1)
         .filter_map(|rest| rest.split('"').next())
         .collect();
-    assert!(commands.len() >= 9);
+    assert!(commands.len() >= 12);
+    for game_command in ["game.invite", "game.accept", "game.decline", "game.move"] {
+        assert!(commands.contains(&game_command), "missing {game_command}");
+    }
     for name in commands {
         let event = EventType::from_wire(name);
         assert_eq!(

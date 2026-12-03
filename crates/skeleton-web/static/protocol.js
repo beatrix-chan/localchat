@@ -45,6 +45,12 @@ export const commands = Object.freeze({
   sendChat: (session, content) => command("chat.send", session, { content }),
   setDisplayName: (session, displayName) =>
     command("identity.set", session, { display_name: displayName }),
+  inviteTicTacToe: (session, inviteeId) =>
+    command("game.invite", session, { game: "tic_tac_toe", invitee_id: inviteeId }),
+  acceptInvitation: (session, invitationId) =>
+    command("game.accept", session, { invitation_id: invitationId }),
+  declineInvitation: (session, invitationId) =>
+    command("game.decline", session, { invitation_id: invitationId }),
   moveTicTacToe: (session, gameId, cell) =>
     command("game.move", session, { game: "tic_tac_toe", game_id: gameId, cell }),
 });

@@ -301,6 +301,76 @@ function nameOrFallback(state, participantId) {
   return participantName(state, participantId) ?? "A participant";
 }
 
+const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+
+// Returns the visible text of a `system.error` payload: the safe message,
+// the typed code, and the retry delay for limit errors. The message is the
+// server's fixed safe text, so it never says whether a session exists.
+export function errorText(state, payload) {
+  const code = string(payload.code);
+  if (!ERROR_CODE_PATTERN.test(code)) {
+    return state.config.messages.unrecognized;
+  }
+  const retry = payload.retry_after_ms;
+  const wait =
+    Number.isSafeInteger(retry) && retry >= 0
+      ? ` Try again in ${Math.max(1, Math.ceil(retry / 1000))} s.`
+      : "";
+  return `${string(payload.message)}${wait} (${code})`;
+}
+
+// Returns the local participant's mark in `game`, or null when the local
+// participant is not one of its players.
+export function ownMark(state, game) {
+  const self = state.session?.participantId;
+  return game?.players.find((player) => player.participantId === self)?.mark ?? null;
+}
+
+// Returns whether the latest game involving the local participant is
+// still active.
+export function isPlaying(state) {
+  return state.game?.status === "active";
+}
+
+// Returns the oldest invitation addressed to the local participant.
+export function incomingInvitation(state) {
+  const self = state.session?.participantId;
+  return state.invitations.find((item) => item.inviteeId === self) ?? null;
+}
+
+// Returns the oldest invitation the local participant sent.
+export function outgoingInvitation(state) {
+  const self = state.session?.participantId;
+  return state.invitations.find((item) => item.inviterId === self) ?? null;
+}
+
+// Returns whether the shell offers an Invite control for `participantId`.
+// This only hides controls that cannot help; the server decides whether
+// the participant can be invited.
+export function canInvite(state, participantId) {
+  return (
+    featureStatus(state, "tic-tac-toe") === "available" &&
+    state.session !== null &&
+    participantId !== state.session.participantId &&
+    !isPlaying(state) &&
+    outgoingInvitation(state) === null
+  );
+}
+
+// Stores a canonical game involving the local participant and drops the
+// invitations between its two players. Returns null for a game the local
+// participant does not play.
+function storeGame(state, game) {
+  if (ownMark(state, game) === null) {
+    return null;
+  }
+  const players = new Set(game.players.map((player) => player.participantId));
+  const invitations = state.invitations.filter(
+    (item) => !(players.has(item.inviterId) && players.has(item.inviteeId)),
+  );
+  return { ...state, game, invitations };
+}
+
 function gameOutcome(state, game) {
   switch (game.status) {
     case "won":
@@ -310,7 +380,9 @@ function gameOutcome(state, game) {
     case "drawn":
       return "Tic-tac-toe: draw.";
     case "abandoned":
-      return "Tic-tac-toe: the game was abandoned.";
+      return game.abandonedBy === state.session.participantId
+        ? "Tic-tac-toe: you left the game."
+        : `Tic-tac-toe: ${nameOrFallback(state, game.abandonedBy)} left the game.`;
     case "timed_out":
       return "Tic-tac-toe: the game timed out.";
     default:
@@ -432,16 +504,16 @@ const SERVER_EVENTS = {
   },
   "game.invited": (state, payload) => {
     const invitation = parseInvitation(payload);
-    const invitations = [
-      ...state.invitations.filter((item) => item.invitationId !== invitation.invitationId),
-      invitation,
-    ];
-    const next = { ...state, invitations };
     const self = state.session.participantId;
+    const known = state.invitations.some((item) => item.invitationId === invitation.invitationId);
+    if (known || (invitation.inviteeId !== self && invitation.inviterId !== self)) {
+      return state;
+    }
+    const next = { ...state, invitations: [...state.invitations, invitation] };
     if (invitation.inviteeId === self) {
       const suffix =
         featureStatus(state, "tic-tac-toe") === "available"
-          ? ""
+          ? ". Accept or decline it in Tic-tac-toe"
           : ", which is not available in this version";
       return withStatus(
         next,
@@ -449,10 +521,7 @@ const SERVER_EVENTS = {
         `${nameOrFallback(state, invitation.inviterId)} invited you to Tic-tac-toe${suffix}.`,
       );
     }
-    if (invitation.inviterId === self) {
-      return withStatus(next, "info", `Invitation sent to ${nameOrFallback(state, invitation.inviteeId)}.`);
-    }
-    return next;
+    return withStatus(next, "info", `Invitation sent to ${nameOrFallback(state, invitation.inviteeId)}.`);
   },
   "game.declined": (state, payload) => {
     const invitationId = string(payload.invitation_id);
@@ -471,16 +540,20 @@ const SERVER_EVENTS = {
   },
   "game.invite_expired": (state, payload) => {
     const invitationId = string(payload.invitation_id);
+    if (!state.invitations.some((item) => item.invitationId === invitationId)) {
+      return state;
+    }
     return withStatus(
       { ...state, invitations: state.invitations.filter((item) => item.invitationId !== invitationId) },
       "info",
       "A Tic-tac-toe invitation expired.",
     );
   },
-  "game.state": (state, payload) => ({ ...state, game: parseGame(payload) }),
+  "game.state": (state, payload) => storeGame(state, parseGame(payload)) ?? state,
   "game.finished": (state, payload) => {
     const game = parseGame(payload);
-    return withStatus({ ...state, game }, "info", gameOutcome(state, game));
+    const next = storeGame(state, game);
+    return next ? withStatus(next, "info", gameOutcome(state, game)) : state;
   },
   // File transfer is reduced by an application that enables it.
   "file.requested": ignore,
@@ -493,7 +566,7 @@ const SERVER_EVENTS = {
   "file.expired": ignore,
   "system.error": (state, payload, _envelope, effects) => {
     const code = string(payload.code);
-    const text = string(payload.message);
+    const text = errorText(state, payload);
     if (!state.session) {
       return leaveWaiting(state, "error", text, effects);
     }
