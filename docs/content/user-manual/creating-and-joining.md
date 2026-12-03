@@ -2,9 +2,39 @@
 title = "Creating and joining"
 +++
 
-> **Not built yet.** This page describes the plan. The app has no code for it today.
+These steps are for LocalChat TUI. LocalChat Web is not built yet *(planned)*.
 
-- Create session: you become the host. You get a six-digit PIN.
-- Join session: enter the PIN. The host approves or rejects you.
-- Nearby sessions: TUI only, off by default, shows local network sessions only.
-- Local network sessions and hosted web sessions are separate. A TUI user cannot join a hosted web session.
+## Create session
+
+1. On the start screen, press **C** (or start the app with `localchat-tui create`).
+2. The app starts a local server on this device and makes you the host. The header shows your six-digit PIN.
+3. The status line tells you who can reach the session:
+   - With the default `--bind 127.0.0.1`, only this device can join. To let others join, quit and start again with `--bind 0.0.0.0` or with your LAN address, such as `--bind 192.168.1.20`.
+   - With another address, it shows the address and port others should use.
+4. Tell the people you invite your device's address, the port (default `8787`), and the PIN. Share the PIN only with them.
+
+Your operating system may ask whether LocalChat TUI may accept network connections. Allow it on private networks only.
+
+## Join session
+
+1. On the start screen, press **J** (or start with `localchat-tui join HOST`).
+2. Type the host address, such as `192.168.1.20:8787`. The port defaults to `8787`. Type only the address and port, without `ws://` or `http://`.
+3. Press **Tab**, type the six-digit PIN, and press **Enter**.
+4. Wait for the host to approve. **Esc** cancels.
+5. Once approved, you see the session and its recent messages.
+
+A wrong PIN, a full session, or a rejected request shows a typed error, such as `SESSION_UNAVAILABLE` or `JOIN_REJECTED`. The message never says whether a session exists.
+
+## Approve or reject join requests (host)
+
+Join requests appear under **Join requests** in Participants, and the status line announces each one. Press **Tab** to move to Participants, select the request with **Up/Down**, then press **A** to approve or **R** to reject.
+
+## Nearby sessions
+
+Nearby sessions is planned for LocalChat TUI and is not available in this version. It will stay off until you turn it on, will list only local network sessions on your current network, and will still need host approval.
+
+## Local network sessions and hosted web sessions
+
+Local network sessions and hosted web sessions are separate. LocalChat TUI creates and joins only local network sessions. A TUI user cannot join a hosted web session, and a browser user cannot join a local network session.
+
+The PIN is a convenience code for joining, not a password.

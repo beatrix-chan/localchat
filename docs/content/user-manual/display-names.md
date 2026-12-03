@@ -2,9 +2,33 @@
 title = "Display names"
 +++
 
-Display names look like rave-otter-42: adjective, animal, two digits. The rules are built in the shared code. No app shows them yet.
+Generated display names look like `brave-otter-42`: an adjective, an animal, and two digits from `00` through `99`. The name comes from a secure random source, never from your account, device name, or hardware.
 
-- Only lowercase letters, digits and hyphens. Default maximum 32 bytes.
-- Names are labels, not logins. Two people may share a name; the app then adds a short participant ID to tell them apart.
+## Choose a name (LocalChat TUI)
+
+Before your first session, LocalChat TUI offers a name:
+
+- **Enter** uses it.
+- **R** generates a new one.
+- **E** edits it. **Enter** saves the edit and **Esc** cancels it.
+
+You can change it later from the start screen with **E**. A rejected edit shows why and, when possible, a valid suggestion.
+
+## Rules
+
+- Only lowercase letters, digits, and hyphens. At most 32 bytes by default.
+- Names are labels, not logins. Two people may share a name; the participant list then adds a short participant ID to tell them apart.
 - Names are public to the session. Do not put personal details in them.
-- Planned: edit before joining, regenerate, change later (rate-limited), remember your choice locally.
+
+## Saved name
+
+LocalChat TUI saves your confirmed name on this device and offers it as "Your saved name:" next time. It is the only thing the app saves.
+
+| Platform | File |
+| --- | --- |
+| Windows | `%APPDATA%\localchat\tui\display-name` |
+| Linux, macOS, other | `$XDG_CONFIG_HOME/localchat/tui/display-name`, or `~/.config/localchat/tui/display-name` |
+
+Delete the file to start with a new random name. A saved name that is no longer valid is replaced by a new random one.
+
+Changing your name inside a session is planned.
