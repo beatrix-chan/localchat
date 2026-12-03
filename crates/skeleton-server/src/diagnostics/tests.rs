@@ -719,7 +719,7 @@ async fn origin_refusals_record_the_reason_without_the_header_value() -> TestRes
             .header(Header::new("Sec-WebSocket-Version", "13"))
             .header(Header::new("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="))
             .header(Header::new("Origin", origin))
-            .header(Header::new("Host", "sentinel-host.example:8787"))
+            .header(Header::new("Host", "127.0.0.1:8787"))
             .dispatch()
             .await;
         assert_eq!(response.status(), Status::Forbidden, "{origin}");
@@ -728,7 +728,7 @@ async fn origin_refusals_record_the_reason_without_the_header_value() -> TestRes
     drop(guard);
     let output = capture.output();
 
-    assert_clean(&output, &["sentinel-origin", "sentinel-host", "garbage"]);
+    assert_clean(&output, &["sentinel-origin", "garbage", "127.0.0.1"]);
     for (_, _, route, reason) in cases {
         assert_recorded(
             &output,
@@ -740,6 +740,100 @@ async fn origin_refusals_record_the_reason_without_the_header_value() -> TestRes
             ],
         );
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn host_refusals_record_the_reason_without_the_header_values() -> TestResult {
+    use rocket::http::{Header, Status};
+    use rocket::local::asynchronous::Client;
+
+    let capture = Capture::default();
+    let guard = tracing::subscriber::set_default(capture.subscriber());
+    let client = Client::tracked(crate::build_server(ServerOptions::new(config(&[])?))).await?;
+    let session_path = "/api/sessions/ses_000102030405060708090a0b0c0d0e0f/events";
+    let cases = [
+        (
+            "/api/events",
+            vec!["sentinel-host.example:8787"],
+            Some("http://sentinel-host.example:8787"),
+            "events",
+            "not_allowed",
+        ),
+        (
+            session_path,
+            vec!["sentinel-host.example"],
+            None,
+            "session_events",
+            "not_allowed",
+        ),
+        (
+            "/api/events",
+            vec!["127.0.0.1:8787", "sentinel-twin.example"],
+            Some("https://sentinel-origin.example"),
+            "events",
+            "repeated",
+        ),
+        (
+            session_path,
+            vec!["sentinel-bad::host"],
+            None,
+            "session_events",
+            "malformed",
+        ),
+    ];
+    for (path, hosts, origin, _, _) in &cases {
+        let mut request = client
+            .get(*path)
+            .header(Header::new("Connection", "Upgrade"))
+            .header(Header::new("Upgrade", "websocket"))
+            .header(Header::new("Sec-WebSocket-Version", "13"))
+            .header(Header::new("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="));
+        for host in hosts {
+            request = request.header(Header::new("Host", *host));
+        }
+        if let Some(origin) = *origin {
+            request = request.header(Header::new("Origin", origin));
+        }
+        let response = request.dispatch().await;
+        assert_eq!(response.status(), Status::Forbidden, "{hosts:?}");
+    }
+    // Without any Host header.
+    let response = client
+        .get("/api/events")
+        .header(Header::new("Connection", "Upgrade"))
+        .header(Header::new("Upgrade", "websocket"))
+        .header(Header::new("Sec-WebSocket-Version", "13"))
+        .header(Header::new("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="))
+        .dispatch()
+        .await;
+    assert_eq!(response.status(), Status::Forbidden);
+    drop(response);
+    client.terminate().await;
+    drop(guard);
+    let output = capture.output();
+
+    assert_clean(&output, &["sentinel", "127.0.0.1", "8787"]);
+    assert!(
+        events(&output, "connection.origin_rejected").is_empty(),
+        "the Host check runs first:\n{output}"
+    );
+    for (_, _, _, route, reason) in cases {
+        assert_recorded(
+            &output,
+            "connection.host_rejected",
+            &[
+                text("mode", "local"),
+                text("route", route),
+                text("host_rejection", reason),
+            ],
+        );
+    }
+    assert_recorded(
+        &output,
+        "connection.host_rejected",
+        &[text("route", "events"), text("host_rejection", "missing")],
+    );
     Ok(())
 }
 

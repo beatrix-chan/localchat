@@ -217,6 +217,83 @@ fn local_mode_validates_with_or_without_a_public_url() -> TestResult {
 }
 
 #[test]
+fn local_mode_reads_optional_allowed_host_names() -> TestResult {
+    for realm in Realm::ALL {
+        assert!(load(realm, &[])?.allowed_hosts().is_empty());
+        for blank in ["", "  ", "\t"] {
+            let config = load(realm, &[(keys::ALLOWED_HOSTS, blank)])?;
+            assert!(config.allowed_hosts().is_empty(), "{blank:?}");
+        }
+        let config = load(
+            realm,
+            &[(keys::ALLOWED_HOSTS, " Laptop.Local ,desk-01.lan")],
+        )?;
+        let names: Vec<&str> = config.allowed_hosts().iter().collect();
+        assert_eq!(names, ["desk-01.lan", "laptop.local"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn malformed_allowed_hosts_fail_without_echoing_the_value() {
+    let too_many = (0..=super::MAX_ALLOWED_HOSTS)
+        .map(|n| format!("s3cr3t{n}.lan"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let long_label = format!("{}.lan", "s3cr3t".repeat(11));
+    for value in [
+        "s3cr3t.lan:8787",
+        "http://s3cr3t.lan",
+        "s3cr3t.lan/path",
+        "*.s3cr3t.lan",
+        "192.168.1.42",
+        "[::1]",
+        "s3cr3t.lan.",
+        "-s3cr3t.lan",
+        "s3cr3t-.lan",
+        "s3cr3t.lan,,other.lan",
+        long_label.as_str(),
+        too_many.as_str(),
+    ] {
+        let outcome = load(Realm::LocalNetwork, &[(keys::ALLOWED_HOSTS, value)]);
+        assert_rejects(outcome.clone(), keys::ALLOWED_HOSTS);
+        let message = outcome.err().map(|error| error.to_string());
+        assert!(
+            message.as_deref().is_some_and(|message| {
+                message.contains("LOCALCHAT_ALLOWED_HOSTS")
+                    && !message.contains("s3cr3t")
+                    && !message.contains("192.168")
+            }),
+            "{message:?}"
+        );
+    }
+}
+
+#[test]
+fn hosted_mode_refuses_allowed_host_names() -> TestResult {
+    for blank in ["", "   "] {
+        assert!(hosted(&[(keys::ALLOWED_HOSTS, blank)])?
+            .allowed_hosts()
+            .is_empty());
+    }
+    for value in ["s3cr3t.lan", "localchat-web.onrender.com", " , "] {
+        let outcome = hosted(&[(keys::ALLOWED_HOSTS, value)]);
+        assert_rejects(outcome.clone(), keys::ALLOWED_HOSTS);
+        let message = outcome.err().map(|error| error.to_string());
+        assert!(
+            message.as_deref().is_some_and(|message| {
+                message.contains("LOCALCHAT_ALLOWED_HOSTS")
+                    && message.contains("hosted mode")
+                    && !message.contains("s3cr3t")
+                    && !message.contains("onrender")
+            }),
+            "{message:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn hosted_mode_disables_lan_discovery() -> TestResult {
     assert!(
         !hosted(&[(keys::DISCOVERY_ENABLED, "false")])?
@@ -628,7 +705,9 @@ fn file_transfer_requires_an_absolute_temporary_directory() -> TestResult {
 #[test]
 fn errors_never_contain_supplied_values() {
     for (index, key) in keys::ALL.iter().enumerate() {
-        let secret = format!("s3cr3t-sentinel-{index}");
+        // The underscore keeps the sentinel from being a valid host name for
+        // LOCALCHAT_ALLOWED_HOSTS, so every key rejects it.
+        let secret = format!("s3cr3t_sentinel-{index}");
         let url_secret = format!("https://user:{secret}@example.org/?token={secret}");
         for value in [secret.as_str(), url_secret.as_str()] {
             match load(Realm::LocalNetwork, &[(key, value)]) {
@@ -671,6 +750,7 @@ fn built_in_limits_cover_every_numeric_key_and_hosted_values_are_stricter() {
         keys::ENV,
         keys::BIND_ADDR,
         keys::PUBLIC_URL,
+        keys::ALLOWED_HOSTS,
         keys::DISCOVERY_ENABLED,
         keys::PUBLIC_SESSIONS_ENABLED,
         keys::FILE_TRANSFER_ENABLED,

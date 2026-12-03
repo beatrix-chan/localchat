@@ -35,6 +35,7 @@
 //! | `error_code` | A stable protocol error code, such as `RATE_LIMITED` |
 //! | `limited_operation` | The rate-limited operation class, such as `pin_attempt` |
 //! | `origin_rejection` | `missing`, `null`, `malformed`, or `mismatch` |
+//! | `host_rejection` | `missing`, `repeated`, `malformed`, or `not_allowed` |
 //! | `close_reason` | `shutdown`, `message_too_large`, `peer_closed`, or `transport_failed` |
 //! | `end_reason` | `host_closed`, `host_left`, `expired`, `shutdown`, or `unspecified` |
 //! | `timed_out`, `restored`, `tasks_finished` | Flags |
@@ -55,6 +56,7 @@
 //! | `connection.closed` | debug | `connection_id`, `close_reason`, `timed_out` |
 //! | `connection.refused` | debug | `error_code`, `limited_operation`, `timed_out` |
 //! | `connection.origin_rejected` | debug | `mode`, `route`, `origin_rejection` |
+//! | `connection.host_rejected` | debug | `mode`, `route`, `host_rejection`; local mode only |
 //! | `connection.declined` | debug | `timed_out` |
 //! | `connection.resynchronized` | debug | `connection_id`, `session_id`, `skipped`, `restored` |
 //! | `connection.disconnect_unrecorded` | warn | `connection_id`, `error_code` |
@@ -97,6 +99,7 @@ mod tests;
 
 use crate::config::{DeploymentMode, ValidatedConfig};
 use crate::supervisor::{ShutdownReport, SweepReport};
+use crate::ws::host::HostRejection;
 use crate::ws::origin::OriginRejection;
 use skeleton_core::{
     CloseReason, ConnectionId, DomainError, ErrorCode, EventType, LimitError, ProtocolError, Realm,
@@ -337,6 +340,26 @@ pub(crate) fn origin_rejected(
         route = route.as_str(),
         origin_rejection = rejection.as_str(),
         "upgrade refused for its origin"
+    );
+}
+
+/// A local-mode WebSocket upgrade was refused with `403 Forbidden` because
+/// of its `Host` header. Only the reason is recorded, never the header
+/// value.
+pub(crate) fn host_rejected(
+    realm: Realm,
+    mode: DeploymentMode,
+    route: Route,
+    rejection: HostRejection,
+) {
+    tracing::debug!(
+        target: TARGET,
+        kind = "connection.host_rejected",
+        realm = realm.as_str(),
+        mode = mode.env_value(),
+        route = route.as_str(),
+        host_rejection = rejection.as_str(),
+        "upgrade refused for its host"
     );
 }
 

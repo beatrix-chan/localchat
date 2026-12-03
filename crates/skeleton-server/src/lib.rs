@@ -15,7 +15,8 @@ mod tests;
 
 pub use clock::{MonotonicClock, SystemMonotonicClock};
 pub use config::{
-    DeploymentMode, PathConfig, PublicUrl, SecurityLimits, ValidatedConfig, WebOrigin,
+    AllowedHostNames, DeploymentMode, PathConfig, PublicUrl, SecurityLimits, ValidatedConfig,
+    WebOrigin,
 };
 pub use random::OsRandomSource;
 pub use registry::{

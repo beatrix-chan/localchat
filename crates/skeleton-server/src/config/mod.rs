@@ -22,6 +22,7 @@
 //! | `PORT` | `8787` when absent | Required |
 //! | `LOCALCHAT_BIND_ADDR` | `127.0.0.1` when absent; any IP address | `0.0.0.0` only |
 //! | `LOCALCHAT_PUBLIC_URL` | Optional `http` or `https` URL | Required `https` URL |
+//! | `LOCALCHAT_ALLOWED_HOSTS` | Optional comma-separated host names | Unset or blank only |
 //! | `LOCALCHAT_DISCOVERY_ENABLED` | `false` when absent; `true` only for local network sessions | `false` only |
 //! | `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` | `false` when absent; `true` only for hosted web sessions | `false` when absent |
 //! | `LOCALCHAT_FILE_TRANSFER_ENABLED` | `false` when absent | `false` when absent |
@@ -39,6 +40,17 @@
 //! discarded. In hosted mode the Public_Origin is the only `Origin` a
 //! WebSocket upgrade may carry, so hosted mode does not start without the
 //! URL. Local mode does not use it for upgrades.
+//!
+//! `LOCALCHAT_ALLOWED_HOSTS` lists extra names a local-mode WebSocket
+//! upgrade may carry in its `Host` header ([`ValidatedConfig::allowed_hosts`]);
+//! IPv4 literals, bracketed IPv6 literals, and `localhost` are always
+//! allowed. Entries are split at commas, trimmed, and lowercased. Each must
+//! be a DNS host name of letter, digit, and hyphen labels (no leading or
+//! trailing hyphen, at most 63 bytes per label, 253 in all) with no port,
+//! scheme, path, wildcard, IP address, or trailing dot, and there may be at
+//! most [`MAX_ALLOWED_HOSTS`]. An absent or blank value lists no names.
+//! Hosted mode authorizes upgrades by the Public_Origin alone, so any
+//! non-blank value there fails.
 //!
 //! # Security limits
 //!
@@ -87,6 +99,7 @@
 
 mod defaults;
 mod fields;
+mod hosts;
 pub mod keys;
 mod limits;
 pub(crate) mod origin;
@@ -100,6 +113,7 @@ pub use defaults::{
     HOSTED_MAX_SESSION_CREATES, HOSTED_MIN_SESSION_CREATE_REFILL, JSON_ESCAPE_EXPANSION,
     MAX_DURATION_SECS, MAX_FILE_NAME_BYTES, MAX_FRAME_BYTES_LIMIT,
 };
+pub use hosts::{AllowedHostNames, MAX_ALLOWED_HOSTS};
 pub use limits::SecurityLimits;
 pub use origin::{Scheme, WebOrigin};
 pub use url::{PublicUrl, MAX_PUBLIC_URL_BYTES};
@@ -177,6 +191,7 @@ pub struct ValidatedConfig {
     realm: Realm,
     bind: SocketAddr,
     public_url: Option<PublicUrl>,
+    allowed_hosts: AllowedHostNames,
     capabilities: CapabilitySet,
     limits: SecurityLimits,
     paths: PathConfig,
@@ -219,6 +234,7 @@ impl ValidatedConfig {
         let fields = Fields::new(raw, mode);
         let bind = listener(&fields)?;
         let public_url = public_url(&fields)?;
+        let allowed_hosts = AllowedHostNames::parse(fields.get(keys::ALLOWED_HOSTS), mode)?;
         let capabilities = capabilities(&fields, realm)?;
         let paths = paths(&fields, capabilities)?;
         let limits = SecurityLimits::validate(&fields)?;
@@ -227,6 +243,7 @@ impl ValidatedConfig {
             realm,
             bind,
             public_url,
+            allowed_hosts,
             capabilities,
             limits,
             paths,
@@ -263,6 +280,14 @@ impl ValidatedConfig {
     #[must_use]
     pub fn public_origin(&self) -> Option<&WebOrigin> {
         self.public_url.as_ref().map(PublicUrl::origin)
+    }
+
+    /// Returns the host names from `LOCALCHAT_ALLOWED_HOSTS` that a
+    /// local-mode WebSocket upgrade may name in its `Host` header, besides
+    /// IP literals and `localhost`. Always empty in hosted mode.
+    #[must_use]
+    pub const fn allowed_hosts(&self) -> &AllowedHostNames {
+        &self.allowed_hosts
     }
 
     /// Returns the optional capabilities this server enables.

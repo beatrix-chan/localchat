@@ -15,6 +15,10 @@ pub const BIND_ADDR: &str = "LOCALCHAT_BIND_ADDR";
 /// The public, externally reachable base URL. Metadata only; browsers derive
 /// request URLs from the page origin.
 pub const PUBLIC_URL: &str = "LOCALCHAT_PUBLIC_URL";
+/// Extra host names a local-mode WebSocket upgrade may carry in its `Host`
+/// header, separated by commas. IP literals and `localhost` are always
+/// allowed. Must be unset or blank in hosted mode.
+pub const ALLOWED_HOSTS: &str = "LOCALCHAT_ALLOWED_HOSTS";
 /// Whether LAN discovery may be offered (`true` or `false`).
 pub const DISCOVERY_ENABLED: &str = "LOCALCHAT_DISCOVERY_ENABLED";
 /// Whether anyone may create hosted web sessions (`true` or `false`).
@@ -107,6 +111,7 @@ pub const ALL: &[&str] = &[
     ENV,
     BIND_ADDR,
     PUBLIC_URL,
+    ALLOWED_HOSTS,
     DISCOVERY_ENABLED,
     PUBLIC_SESSIONS_ENABLED,
     FILE_TRANSFER_ENABLED,

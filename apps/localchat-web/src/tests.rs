@@ -364,6 +364,11 @@ fn the_page_origin_may_open_websockets_and_other_sites_may_not() -> TestResult {
         browser_upgrade(&local, "https://evil.example", "127.0.0.1:8787"),
         Upgrade::Forbidden
     );
+    // A DNS-rebound name is same-origin with itself but not an allowed host.
+    assert_eq!(
+        browser_upgrade(&local, "http://evil.example:8787", "evil.example:8787"),
+        Upgrade::Forbidden
+    );
 
     // The Public Demo: only the configured public origin.
     let public = "https://localchat-web.onrender.com";

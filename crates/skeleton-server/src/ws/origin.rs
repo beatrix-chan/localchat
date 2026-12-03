@@ -18,7 +18,9 @@
 //! repeated `Origin` header are refused.
 //!
 //! [`check_origin`] is a pure function of the mode, the Public_Origin, and
-//! the two headers. The routes call it before admission, so a refused
+//! the two headers. In local mode it runs only after the `Host` allowlist
+//! in [`host`](super::host) passed; [`policy`](super::policy) combines
+//! the two. The routes apply the policy before admission, so a refused
 //! upgrade spends no rate-limit budget and starts no tracked task.
 
 use crate::config::origin::Authority;
