@@ -188,6 +188,10 @@ fn session_key(model: &TuiModel, key: KeyEvent, control: bool) -> Option<TuiActi
             KeyCode::Left => Some(TuiAction::MoveGameCursor(GridMove::Left)),
             KeyCode::Right => Some(TuiAction::MoveGameCursor(GridMove::Right)),
             KeyCode::Enter | KeyCode::Char(' ') => Some(TuiAction::PlaceMark),
+            KeyCode::Char(digit @ '0'..='8') if !control => digit
+                .to_digit(10)
+                .and_then(|cell| u8::try_from(cell).ok())
+                .map(TuiAction::PlaceMarkAt),
             KeyCode::Char('y' | 'Y') if !control => Some(TuiAction::AcceptInvitation),
             KeyCode::Char('n' | 'N') if !control => Some(TuiAction::DeclineInvitation),
             KeyCode::Esc => Some(TuiAction::Back),

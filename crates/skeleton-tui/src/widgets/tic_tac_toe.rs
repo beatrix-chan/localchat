@@ -198,7 +198,7 @@ impl Widget for GamePanel<'_> {
         } else if game.status.is_concluded() {
             "Esc close"
         } else {
-            "Arrows move · Enter place"
+            "Arrows or 0-8 · Enter place"
         };
         let [summary_area, board_area, hint_area] = Layout::vertical([
             Constraint::Length(2),

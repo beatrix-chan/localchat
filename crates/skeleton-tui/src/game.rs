@@ -98,6 +98,20 @@ impl GameView {
         self.cursor = row * 3 + column;
     }
 
+    /// Moves the cursor to `cell`, `0` through `8`. Larger values select the
+    /// last cell.
+    pub fn select_cell(&mut self, cell: u8) {
+        self.cursor = cell.min(BOARD_CELLS - 1);
+    }
+
+    /// Returns whether the latest game is still being played.
+    #[must_use]
+    pub fn is_playing(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|game| !game.status.is_concluded())
+    }
+
     /// Removes every invitation and game.
     pub fn clear(&mut self) {
         *self = Self::default();

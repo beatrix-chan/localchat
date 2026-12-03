@@ -17,7 +17,8 @@ use skeleton_server::ValidatedConfig;
 use skeleton_tui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use skeleton_tui::join::JoinField;
 use skeleton_tui::{
-    ConnectionState, HostAddress, Screen, StatusLevel, TimeDisplay, TuiEffect, TuiFeatures, Waiting,
+    Availability, ConnectionState, HostAddress, Screen, StatusLevel, TimeDisplay, TuiEffect,
+    TuiFeatures, Waiting,
 };
 use std::error::Error;
 use std::path::PathBuf;
@@ -312,7 +313,13 @@ fn the_interface_uses_the_server_limits() -> TestResult {
     assert_eq!(config.chat_capacity.get(), 10);
     assert_eq!(config.name_policy.max_bytes(), 30);
     assert_eq!(config.time_display, TimeDisplay::FixedOffset(-90));
-    assert_eq!(config.features, TuiFeatures::PLANNED);
+    assert_eq!(
+        config.features,
+        TuiFeatures {
+            tic_tac_toe: Availability::Available,
+            ..TuiFeatures::PLANNED
+        }
+    );
     assert_eq!(config.branding.title, TITLE);
     assert!(!config.branding.logo.is_empty());
     assert_eq!(tui_config(&server, None).time_display, TimeDisplay::Utc);
