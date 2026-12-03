@@ -13,7 +13,8 @@ use skeleton_core::protocol::identity::RequestedDisplayName;
 use skeleton_core::protocol::session::{SessionCommand, SessionCreate};
 use skeleton_core::{
     ClientEnvelope, ClientEvent, CommandContext, ConnectionBinding, ConnectionId, DecodeOutcome,
-    DomainError, ErrorCode, ProtocolCodec, RateScope, Realm, RequestId, SessionId,
+    DomainError, ErrorCode, EventType, ProtocolCodec, RateScope, Realm, RequestId,
+    ServerDecodeOutcome, ServerEnvelope, ServerEvent, SessionId,
 };
 use skeleton_server::config::keys;
 use skeleton_server::{session_events_path, ServiceState, ValidatedConfig};
@@ -452,6 +453,378 @@ fn hosted_web_sessions_are_created_only_when_public_creation_is_enabled() -> Tes
     let open = state(&client_with(&[(keys::PUBLIC_SESSIONS_ENABLED, "true")])?)?;
     create_session(&open)??;
     assert_eq!(open.registry().len(), 1);
+    Ok(())
+}
+
+/// Errors that can cross the blocking socket task.
+type SendError = Box<dyn Error + Send + Sync>;
+
+/// The public origin of the hosted-mode test configuration.
+const PUBLIC_ORIGIN: &str = "https://localchat-web.onrender.com";
+/// The longest a socket read or server step may take.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+const TEXT: u8 = 0x1;
+const CLOSE: u8 = 0x8;
+
+/// One browser-like WebSocket client over a plain TCP stream. Rocket's
+/// local client cannot switch protocols, so the test speaks RFC 6455
+/// framing directly, as the shared server's socket tests do.
+struct Peer {
+    stream: std::net::TcpStream,
+    state: ServiceState,
+    next_request: u128,
+}
+
+impl Peer {
+    /// Opens `/api/events` with the configured public `Origin`.
+    fn open(port: u16, state: &ServiceState) -> Result<Self, SendError> {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port))?;
+        stream.set_read_timeout(Some(PATIENCE))?;
+        let request = format!(
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {PUBLIC_ORIGIN}\r\n\
+             Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
+             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+            path = skeleton_server::EVENTS_PATH
+        );
+        stream.write_all(request.as_bytes())?;
+        let mut head = Vec::new();
+        let mut byte = [0_u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && head.len() < 4096 {
+            stream.read_exact(&mut byte)?;
+            head.extend(byte);
+        }
+        let head = String::from_utf8(head)?;
+        if !head.starts_with("HTTP/1.1 101") {
+            return Err(format!("upgrade refused: {head}").into());
+        }
+        Ok(Self {
+            stream,
+            state: state.clone(),
+            next_request: 0,
+        })
+    }
+
+    /// Sends `event` addressed to `session` and returns its request
+    /// identifier.
+    fn send(
+        &mut self,
+        session: Option<&SessionId>,
+        event: impl Into<ClientEvent>,
+    ) -> Result<RequestId, SendError> {
+        use std::io::Write;
+        self.next_request += 1;
+        let request_id = RequestId::parse(format!("req_{:032x}", self.next_request))?;
+        let envelope =
+            ClientEnvelope::new(session.cloned(), Some(request_id.clone()), event.into())?;
+        let payload = self.state.codec().encode_client(&envelope)?;
+        // One masked client text frame.
+        let mask = [0x37_u8, 0xfa, 0x21, 0x3d];
+        let mut frame = vec![0x80 | TEXT];
+        match u8::try_from(payload.len()) {
+            Ok(short) if short < 126 => frame.push(0x80 | short),
+            _ => {
+                frame.push(0x80 | 126);
+                frame.extend(u16::try_from(payload.len())?.to_be_bytes());
+            }
+        }
+        frame.extend(mask);
+        frame.extend(
+            payload
+                .iter()
+                .zip(mask.iter().cycle())
+                .map(|(byte, key)| byte ^ key),
+        );
+        self.stream.write_all(&frame)?;
+        Ok(request_id)
+    }
+
+    /// Reads one server text frame, skipping control frames.
+    fn next(&mut self) -> Result<ServerEnvelope, SendError> {
+        use std::io::Read;
+        loop {
+            let mut head = [0_u8; 2];
+            self.stream.read_exact(&mut head)?;
+            let [first, second] = head;
+            let length = match second & 0x7f {
+                126 => {
+                    let mut bytes = [0_u8; 2];
+                    self.stream.read_exact(&mut bytes)?;
+                    usize::from(u16::from_be_bytes(bytes))
+                }
+                127 => {
+                    let mut bytes = [0_u8; 8];
+                    self.stream.read_exact(&mut bytes)?;
+                    usize::try_from(u64::from_be_bytes(bytes))?
+                }
+                short => usize::from(short),
+            };
+            let mut payload = vec![0_u8; length];
+            self.stream.read_exact(&mut payload)?;
+            match first & 0x0f {
+                TEXT => {
+                    return match self.state.codec().decode_server(&payload)? {
+                        ServerDecodeOutcome::Known(envelope) => Ok(envelope),
+                        other => Err(format!("unexpected frame {other:?}").into()),
+                    }
+                }
+                CLOSE => return Err("the server closed the connection".into()),
+                _ => {}
+            }
+        }
+    }
+
+    /// Reads frames until one of type `wanted` arrives, and returns every
+    /// frame read; the last one is the match.
+    fn until(&mut self, wanted: EventType) -> Result<Vec<ServerEnvelope>, SendError> {
+        let mut read = Vec::new();
+        for _ in 0..32 {
+            let envelope = self.next()?;
+            let done = envelope.event_type() == wanted;
+            read.push(envelope);
+            if done {
+                return Ok(read);
+            }
+        }
+        Err(format!("no {wanted:?} within 32 frames").into())
+    }
+
+    /// Like [`Peer::until`], returning only the matching frame.
+    fn expect(&mut self, wanted: EventType) -> Result<ServerEnvelope, SendError> {
+        self.until(wanted)?.pop().ok_or_else(|| "no frame".into())
+    }
+}
+
+/// The host and guest scenario, run against a launched server on `port`.
+fn hosted_session_scenario(port: u16, state: &ServiceState) -> Result<(), SendError> {
+    use skeleton_core::protocol::chat::{ChatCommand, ChatEvent, ChatSend, MessageContent};
+    use skeleton_core::protocol::presence::{ConnectionStatus, ParticipantRole, PresenceEvent};
+    use skeleton_core::protocol::session::{
+        JoinDecision, SessionClose, SessionEvent, SessionJoin, SessionLeave,
+    };
+    use skeleton_core::protocol::system::SystemEvent;
+
+    let host_name = validate_display_name("brave-otter-42", &NamePolicy::DEFAULT)?;
+    let guest_name = validate_display_name("calm-fox-07", &NamePolicy::DEFAULT)?;
+    let create = |name: &str| {
+        SessionCommand::Create(SessionCreate {
+            realm: Realm::HostedWeb,
+            display_name: RequestedDisplayName::new(name),
+        })
+    };
+    let chat = |text: &str| {
+        ChatCommand::Send(ChatSend {
+            content: MessageContent::new(text),
+        })
+    };
+
+    let mut host = Peer::open(port, state)?;
+
+    // An invalid display name is refused and creates nothing.
+    let refused = host.send(None, create("Brave Otter!"))?;
+    let error = host.expect(EventType::SystemError)?;
+    let ServerEvent::System(SystemEvent::Error(payload)) = error.event() else {
+        return Err("expected system.error".into());
+    };
+    assert_eq!(payload.code(), ErrorCode::InvalidDisplayName);
+    assert_eq!(payload.request_id(), Some(&refused));
+    assert!(state.registry().is_empty());
+
+    // A validated name creates a hosted web session.
+    let request = host.send(None, create(host_name.as_str()))?;
+    let created = host.expect(EventType::SessionCreated)?;
+    assert_eq!(created.request_id(), Some(&request));
+    let session_id = created.session().cloned().ok_or("no session identifier")?;
+    let ServerEvent::Session(SessionEvent::Created(created)) = created.event() else {
+        return Err("expected session.created".into());
+    };
+    let host_id = created.participant_id.clone();
+    let pin = created.pin.clone();
+    assert_eq!(created.session.realm, Realm::HostedWeb);
+    let [only] = created.session.presence.participants.as_slice() else {
+        return Err("the new session should list only its host".into());
+    };
+    assert_eq!(only.participant_id, host_id);
+    assert_eq!(only.display_name, host_name);
+    assert_eq!(only.role, ParticipantRole::Host);
+    assert_eq!(state.registry().len(), 1);
+
+    // A message sent before the guest joins becomes its history.
+    let request = host.send(Some(&session_id), chat("welcome"))?;
+    let sent = host.expect(EventType::ChatSent)?;
+    assert_eq!(sent.request_id(), Some(&request));
+    let ServerEvent::Chat(ChatEvent::Sent(welcome)) = sent.event() else {
+        return Err("expected chat.sent".into());
+    };
+    let welcome = welcome.clone();
+
+    // The guest asks to join with the PIN and waits for approval.
+    let mut guest = Peer::open(port, state)?;
+    let join = guest.send(
+        None,
+        SessionCommand::Join(SessionJoin {
+            realm: Realm::HostedWeb,
+            pin,
+            display_name: RequestedDisplayName::new(guest_name.as_str()),
+        }),
+    )?;
+    let pending = guest.expect(EventType::SessionJoinPending)?;
+    assert_eq!(
+        pending.session(),
+        None,
+        "no session identifier before approval"
+    );
+    let asked = host.expect(EventType::SessionJoinRequest)?;
+    let ServerEvent::Session(SessionEvent::JoinRequest(asked)) = asked.event() else {
+        return Err("expected session.join_request".into());
+    };
+    assert_eq!(asked.display_name, guest_name);
+
+    // The host approves.
+    host.send(
+        Some(&session_id),
+        SessionCommand::ApproveJoin(JoinDecision {
+            join_request_id: asked.join_request_id.clone(),
+        }),
+    )?;
+    let joined = guest.expect(EventType::SessionJoined)?;
+    assert_eq!(joined.request_id(), Some(&join));
+    assert_eq!(joined.session(), Some(&session_id));
+    let ServerEvent::Session(SessionEvent::Joined(joined)) = joined.event() else {
+        return Err("expected session.joined".into());
+    };
+    let guest_id = joined.participant_id.clone();
+    assert_ne!(guest_id, host_id);
+    let both = &joined.session.presence.participants;
+    assert_eq!(both.len(), 2);
+    assert!(both
+        .iter()
+        .all(|participant| participant.connection == ConnectionStatus::Connected));
+
+    // The joiner receives the retained history.
+    let history = guest.expect(EventType::ChatHistory)?;
+    let ServerEvent::Chat(ChatEvent::History(history)) = history.event() else {
+        return Err("expected chat.history".into());
+    };
+    assert_eq!(history.messages, vec![welcome.clone()]);
+
+    // The host sees the new participant and presence with both.
+    let arrived = host.expect(EventType::ParticipantJoined)?;
+    let ServerEvent::Presence(PresenceEvent::ParticipantJoined(arrived)) = arrived.event() else {
+        return Err("expected participant.joined".into());
+    };
+    assert_eq!(arrived.participant_id, guest_id);
+    assert_eq!(arrived.display_name, guest_name);
+    assert_ne!(arrived.role, ParticipantRole::Host);
+    let presence = host.expect(EventType::PresenceUpdate)?;
+    let ServerEvent::Presence(PresenceEvent::Update(presence)) = presence.event() else {
+        return Err("expected presence.update".into());
+    };
+    let mut ids: Vec<_> = presence
+        .participants
+        .iter()
+        .map(|participant| participant.participant_id.clone())
+        .collect();
+    ids.sort();
+    let mut expected = vec![host_id.clone(), guest_id.clone()];
+    expected.sort();
+    assert_eq!(ids, expected);
+    assert!(presence.pending_joins.is_empty());
+
+    // A guest message reaches both with one server-assigned identity.
+    let request = guest.send(Some(&session_id), chat("hello"))?;
+    let echoed = guest.expect(EventType::ChatSent)?;
+    assert_eq!(echoed.request_id(), Some(&request));
+    let delivered = host.expect(EventType::ChatSent)?;
+    assert_eq!(
+        delivered.request_id(),
+        None,
+        "only the sender is correlated"
+    );
+    let (ServerEvent::Chat(ChatEvent::Sent(echoed)), ServerEvent::Chat(ChatEvent::Sent(delivered))) =
+        (echoed.event(), delivered.event())
+    else {
+        return Err("expected chat.sent".into());
+    };
+    assert_eq!(echoed, delivered);
+    assert_eq!(echoed.sender_id, guest_id);
+    assert_eq!(echoed.sender_name, guest_name);
+    assert_eq!(echoed.content.as_str(), "hello");
+    assert_ne!(echoed.message_id, welcome.message_id);
+    assert!(echoed.sequence > welcome.sequence);
+
+    // The guest leaves; the session stays open for the host.
+    guest.send(Some(&session_id), SessionCommand::Leave(SessionLeave {}))?;
+    let left = host.expect(EventType::ParticipantLeft)?;
+    let ServerEvent::Presence(PresenceEvent::ParticipantLeft(left)) = left.event() else {
+        return Err("expected participant.left".into());
+    };
+    assert_eq!(left.participant_id, guest_id);
+    assert_eq!(state.registry().len(), 1);
+
+    // The host ends the session and every trace of it is removed.
+    host.send(Some(&session_id), SessionCommand::Close(SessionClose {}))?;
+    host.expect(EventType::SessionClosed)?;
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while !state.registry().is_empty() {
+        if std::time::Instant::now() > deadline {
+            return Err("the ended session is still registered".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+#[rocket::async_test]
+async fn hosting_creates_a_session_chats_and_ends_it() -> Result<(), SendError> {
+    use rocket::fairing::AdHoc;
+    use rocket::tokio;
+
+    let config = config(
+        Realm::HostedWeb,
+        &[
+            (keys::ENV, "demo"),
+            (keys::PORT, "10000"),
+            (keys::PUBLIC_URL, PUBLIC_ORIGIN),
+            (keys::PUBLIC_SESSIONS_ENABLED, "true"),
+        ],
+    )
+    .map_err(|error| error.to_string())?;
+    let rocket = build(config)?;
+    // Listen on a free loopback port instead of the configured one.
+    let listener = rocket
+        .figment()
+        .clone()
+        .merge(("address", "127.0.0.1"))
+        .merge(("port", 0));
+    let (launched, liftoff) = tokio::sync::oneshot::channel();
+    let rocket =
+        rocket
+            .configure(listener)
+            .attach(AdHoc::on_liftoff("test listener", move |rocket| {
+                Box::pin(async move {
+                    let state = rocket.state::<ServiceState>().cloned();
+                    let _ = launched.send((rocket.config().port, rocket.shutdown(), state));
+                })
+            }));
+    let server = tokio::spawn(rocket.launch());
+    let (port, shutdown, state) = tokio::time::timeout(PATIENCE, liftoff).await??;
+    let state = state.ok_or("ServiceState is not managed")?;
+    assert_eq!(state.realm(), Realm::HostedWeb);
+
+    let scenario = {
+        let state = state.clone();
+        tokio::task::spawn_blocking(move || hosted_session_scenario(port, &state))
+    };
+    let outcome = tokio::time::timeout(PATIENCE * 3, scenario).await;
+
+    shutdown.notify();
+    // Reading the kind marks a launch error as handled.
+    tokio::time::timeout(PATIENCE, server)
+        .await??
+        .map_err(|error| error.kind().to_string())?;
+    outcome???;
+    assert!(state.registry().is_empty());
     Ok(())
 }
 
