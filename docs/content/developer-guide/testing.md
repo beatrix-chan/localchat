@@ -13,7 +13,7 @@ All tests are unit tests next to the code. Time, randomness, and the network are
 | Crate | Where | Covers |
 | --- | --- | --- |
 | `skeleton-core` | `authority/tests.rs`, `game/tests.rs`, `protocol/codec/tests.rs`, `session/*_tests.rs`, `transfer/tests.rs` | Display names, protocol codec, sessions and PINs, presence, chat, tic-tac-toe, rate limits, transfer rules |
-| `skeleton-server` | `tests.rs`, `config/tests.rs`, `registry/tests.rs`, `supervisor/tests.rs`, `ws/tests.rs`, `ws/origin.rs`, `config/origin.rs`, `diagnostics/tests.rs` | Configuration and Public_Origin, registry, WebSocket routes and their Origin check, expiry and shutdown, redaction |
+| `skeleton-server` | `tests.rs`, `config/tests.rs`, `config/hosts.rs`, `registry/tests.rs`, `supervisor/tests.rs`, `ws/tests.rs`, `ws/origin.rs`, `ws/host.rs`, `ws/policy.rs`, `config/origin.rs`, `diagnostics/tests.rs` | Configuration, Public_Origin, and `LOCALCHAT_ALLOWED_HOSTS`; registry; WebSocket routes and their Host and Origin checks, including refusals over a real socket that spend no budget; expiry and shutdown; redaction |
 | `skeleton-tui` | `tests.rs` and module tests | Model reducers, key map, layout, rendering with Ratatui's `TestBackend` |
 | `localchat-tui` | `app/tests.rs` and module tests | Command line, configuration overrides, name storage, host addresses, envelopes, logo loading, and effect handling |
 | `localchat-web` | `tests.rs` | The rendered page, labels, isolation notice, icons, stylesheet and module routes, Content Security Policy, the word-list module, hosted-only realm, absent discovery routes, and no dependency on the terminal product |

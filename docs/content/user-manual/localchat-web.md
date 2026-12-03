@@ -40,7 +40,7 @@ The host sees each request under **Join requests** in Participants, with **Appro
 
 ## If the page cannot connect
 
-The server accepts a live connection only from its own page. Open LocalChat Web at the address the server runs on, for example `http://127.0.0.1:8787/` or `http://192.168.1.42:8787/` when you run it yourself. A page copied to another site, opened from a file, or embedded elsewhere cannot connect. In hosted mode (`LOCALCHAT_ENV=demo`) the server accepts only its configured public address, `LOCALCHAT_PUBLIC_URL`, so open that exact address.
+The server accepts a live connection only from its own page. Open LocalChat Web at the address the server runs on, for example `http://127.0.0.1:8787/` or `http://192.168.1.42:8787/` when you run it yourself. When you run it yourself, open it by IP address or `localhost`; a device name such as `http://laptop.local:8787/` connects only if that name is in `LOCALCHAT_ALLOWED_HOSTS` on the server. A page copied to another site, opened from a file, or embedded elsewhere cannot connect. In hosted mode (`LOCALCHAT_ENV=demo`) the server accepts only its configured public address, `LOCALCHAT_PUBLIC_URL`, so open that exact address.
 
 ## Leave or end
 

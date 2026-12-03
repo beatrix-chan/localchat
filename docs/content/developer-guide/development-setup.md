@@ -28,7 +28,21 @@ cargo run -p localchat-tui -- create
 cargo run -p localchat-tui -- join 127.0.0.1:8787
 ```
 
-To host for other devices on your network, add `--bind 0.0.0.0` (or your LAN address). `--port` changes the port. Server limits come from the `LOCALCHAT_*` environment variables read by `skeleton-server`; `LOCALCHAT_ENV=demo` is rejected because hosted mode serves hosted web sessions only.
+To host for other devices on your network, add `--bind 0.0.0.0` (or your LAN address). `--port` changes the port. Joiners on other devices should type the host's IP address, such as `192.168.1.42:8787`. To let them join by host name instead, list that name on the host's side:
+
+```sh
+# macOS, Linux: accept joins addressed to laptop.local
+LOCALCHAT_ALLOWED_HOSTS=laptop.local cargo run -p localchat-tui -- --bind 0.0.0.0 create
+```
+
+```powershell
+# Windows PowerShell
+$env:LOCALCHAT_ALLOWED_HOSTS = "laptop.local"; cargo run -p localchat-tui -- --bind 0.0.0.0 create
+```
+
+Without it, a join to `laptop.local:8787` fails because the server answers the WebSocket upgrade with `403 Forbidden`.
+
+Server limits come from the `LOCALCHAT_*` environment variables read by `skeleton-server`; `LOCALCHAT_ENV=demo` is rejected because hosted mode serves hosted web sessions only.
 
 Both instances on one machine share the same saved display name file; duplicate names are allowed and shown with a short participant ID.
 
@@ -48,7 +62,7 @@ $env:LOCALCHAT_PUBLIC_SESSIONS_ENABLED = "true"; cargo run -p localchat-web
 
 Open `http://127.0.0.1:8787/`. To try a session alone, use a second browser profile or a private window for the joiner, because both tabs of one profile share the saved display name. The server reads the same `LOCALCHAT_*` variables as LocalChat TUI; `LOCALCHAT_BIND_ADDR` and `PORT` change the listener, and `LOCALCHAT_ENV=demo` selects hosted mode, which requires `PORT` and an `https` `LOCALCHAT_PUBLIC_URL`, and binds `0.0.0.0`.
 
-Open the page at the server's own address. In local mode the server accepts a WebSocket upgrade with no `Origin` header or with an `Origin` whose host and port match the `Host` header, so `http://127.0.0.1:8787/` and `http://192.168.1.42:8787/` both work, but a page served from another origin gets `403 Forbidden`. In hosted mode only the origin of `LOCALCHAT_PUBLIC_URL` is accepted, so a hosted-mode server cannot be tried through `http://127.0.0.1` unless a proxy serves it at that public URL. See [Security](@/developer-guide/security.md).
+Open the page at the server's own address. In local mode the server accepts a WebSocket upgrade only when its `Host` is an IP address, `localhost`, or a name in `LOCALCHAT_ALLOWED_HOSTS`, and its `Origin` is absent or has the same host and port as `Host`. So `http://127.0.0.1:8787/`, `http://localhost:8787/`, and `http://192.168.1.42:8787/` all work, `http://laptop.local:8787/` works only with `LOCALCHAT_ALLOWED_HOSTS=laptop.local`, and a page served from another origin gets `403 Forbidden`. In hosted mode only the origin of `LOCALCHAT_PUBLIC_URL` is accepted, so a hosted-mode server cannot be tried through `http://127.0.0.1` unless a proxy serves it at that public URL. See [Security](@/developer-guide/security.md).
 
 The page loads daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr, so full styling needs internet access. Layout, focus outlines, and behavior come from `apps/localchat-web/style.css` and the embedded modules, which the server serves itself.
 

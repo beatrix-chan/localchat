@@ -18,7 +18,7 @@ Your operating system may ask whether LocalChat TUI may accept network connectio
 ## Join session
 
 1. On the start screen, press **J** (or start with `localchat-tui join HOST`).
-2. Type the host address, such as `192.168.1.20:8787`. The port defaults to `8787`. Type only the address and port, without `ws://` or `http://`.
+2. Type the host address, such as `192.168.1.20:8787`. The port defaults to `8787`. Type only the address and port, without `ws://` or `http://`. An IP address always works. A device name such as `laptop.local` works only if the host started LocalChat TUI with that name in `LOCALCHAT_ALLOWED_HOSTS` (see [Troubleshooting](@/user-manual/troubleshooting.md)).
 3. Press **Tab**, type the six-digit PIN, and press **Enter**.
 4. Wait for the host to approve. **Esc** cancels.
 5. Once approved, you see the session and its recent messages.
