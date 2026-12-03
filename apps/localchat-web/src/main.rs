@@ -11,6 +11,8 @@ mod branding;
 mod web;
 
 #[cfg(test)]
+mod parity;
+#[cfg(test)]
 mod tests;
 
 use crate::branding::REALM;

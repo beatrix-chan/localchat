@@ -7,6 +7,8 @@ pub mod error;
 pub mod game;
 pub mod identifier;
 pub mod identity;
+#[cfg(any(test, feature = "parity"))]
+pub mod parity;
 pub mod protocol;
 pub mod random;
 pub mod rate_limit;

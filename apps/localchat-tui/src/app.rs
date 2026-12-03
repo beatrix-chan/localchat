@@ -457,6 +457,9 @@ impl App {
         }
         let mut created = false;
         if let ServerDecodeOutcome::Known(envelope) = &outcome {
+            if self.link.addressed_elsewhere(envelope) {
+                return;
+            }
             self.link.observe(envelope);
             match envelope.event() {
                 ServerEvent::Session(SessionEvent::Created(_)) => created = true,
@@ -589,5 +592,7 @@ fn failure_text(failure: ConnectFailure, target: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod parity;
 #[cfg(test)]
 mod tests;

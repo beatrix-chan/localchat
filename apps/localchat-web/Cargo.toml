@@ -17,3 +17,7 @@ skeleton-core = { path = "../../crates/skeleton-core" }
 skeleton-server = { path = "../../crates/skeleton-server" }
 skeleton-web = { path = "../../crates/skeleton-web" }
 thiserror.workspace = true
+
+[dev-dependencies]
+# The canonical parity catalog and product-boundary checks, for tests only.
+skeleton-core = { path = "../../crates/skeleton-core", features = ["parity"] }
