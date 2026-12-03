@@ -861,9 +861,11 @@ dependencies = [
 name = "localchat-web"
 version = "0.1.0"
 dependencies = [
+ "rocket",
  "skeleton-core",
  "skeleton-server",
  "skeleton-web",
+ "thiserror",
 ]
 
 [[package]]
