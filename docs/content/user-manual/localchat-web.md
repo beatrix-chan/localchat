@@ -38,6 +38,10 @@ The host sees each request under **Join requests** in Participants, with **Appro
 - Participants shows who is connected, who is the host, and who may reconnect after their connection dropped. Below 768 pixels wide, Participants is behind a **Participants** button.
 - If the connection drops, the page tries to reconnect for about 30 seconds.
 
+## If the page cannot connect
+
+The server accepts a live connection only from its own page. Open LocalChat Web at the address the server runs on, for example `http://127.0.0.1:8787/` or `http://192.168.1.42:8787/` when you run it yourself. A page copied to another site, opened from a file, or embedded elsewhere cannot connect. In hosted mode (`LOCALCHAT_ENV=demo`) the server accepts only its configured public address, `LOCALCHAT_PUBLIC_URL`, so open that exact address.
+
 ## Leave or end
 
 **Leave session** takes you back to the start screen. The host also sees **End session**, which ends the session for everyone after a confirmation. When a session ends, the server deletes its chat, participants, and PIN.

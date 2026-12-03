@@ -46,7 +46,9 @@ LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true cargo run -p localchat-web
 $env:LOCALCHAT_PUBLIC_SESSIONS_ENABLED = "true"; cargo run -p localchat-web
 ```
 
-Open `http://127.0.0.1:8787/`. To try a session alone, use a second browser profile or a private window for the joiner, because both tabs of one profile share the saved display name. The server reads the same `LOCALCHAT_*` variables as LocalChat TUI; `LOCALCHAT_BIND_ADDR` and `PORT` change the listener, and `LOCALCHAT_ENV=demo` selects hosted mode, which requires `PORT` and binds `0.0.0.0`.
+Open `http://127.0.0.1:8787/`. To try a session alone, use a second browser profile or a private window for the joiner, because both tabs of one profile share the saved display name. The server reads the same `LOCALCHAT_*` variables as LocalChat TUI; `LOCALCHAT_BIND_ADDR` and `PORT` change the listener, and `LOCALCHAT_ENV=demo` selects hosted mode, which requires `PORT` and an `https` `LOCALCHAT_PUBLIC_URL`, and binds `0.0.0.0`.
+
+Open the page at the server's own address. In local mode the server accepts a WebSocket upgrade with no `Origin` header or with an `Origin` whose host and port match the `Host` header, so `http://127.0.0.1:8787/` and `http://192.168.1.42:8787/` both work, but a page served from another origin gets `403 Forbidden`. In hosted mode only the origin of `LOCALCHAT_PUBLIC_URL` is accepted, so a hosted-mode server cannot be tried through `http://127.0.0.1` unless a proxy serves it at that public URL. See [Security](@/developer-guide/security.md).
 
 The page loads daisyUI 5 and the Tailwind CSS 4 browser runtime from jsDelivr, so full styling needs internet access. Layout, focus outlines, and behavior come from `apps/localchat-web/style.css` and the embedded modules, which the server serves itself.
 

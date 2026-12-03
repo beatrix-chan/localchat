@@ -25,6 +25,17 @@ curl http://127.0.0.1:8787/healthz
 
 In the browser's developer tools, the Network panel shows the WebSocket to `/api/events` and its JSON frames, and the Console shows Content Security Policy violations. `FEATURE_UNAVAILABLE` after Create session means `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` is not `true`.
 
+If the WebSocket request ends with `403 Forbidden`, the server refused its `Origin` header before the upgrade. In local mode, open the page at the same host and port the server listens on. In hosted mode, open the page at `LOCALCHAT_PUBLIC_URL`. To check from the command line:
+
+```sh
+# Prints 403: another site's Origin
+curl -i -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \
+  -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" -H "Origin: https://example.org" \
+  http://127.0.0.1:8787/api/events
+```
+
+The shared server emits a `connection.origin_rejected` diagnostic for each refusal, with a reason and without the header value. Neither application installs a `tracing` subscriber yet, so it is not printed.
+
 ## Tests
 
 Run one test with `cargo test -p localchat-tui <name>` or `cargo test -p skeleton-core <name>`, and see output with `-- --nocapture`.

@@ -2,7 +2,7 @@
 title = "Protocol"
 +++
 
-Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JSON over WebSocket. `skeleton-server` serves it at `/api/events` and `/api/sessions/<session>/events`, and LocalChat TUI speaks it as a client.
+Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JSON over WebSocket. `skeleton-server` serves it at `/api/events` and `/api/sessions/<session>/events`, and LocalChat TUI speaks it as a client. Both routes check the upgrade's `Origin` header first and answer a refused one with `403 Forbidden`, before any protocol message; see [Security](@/developer-guide/security.md). LocalChat TUI sends no `Origin` header, which local mode accepts.
 
 ## How LocalChat TUI uses it
 
