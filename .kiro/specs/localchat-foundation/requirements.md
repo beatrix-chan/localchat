@@ -19,6 +19,7 @@ This document defines the complete LocalChat project foundation and its two prod
 - **Session_Realm**: The product and server boundary within which a Participant can join and interact.
 - **Public_Demo**: The limited LocalChat_Web deployment hosted on Render.
 - **Public_Origin**: The scheme, host, and port of the configured `LOCALCHAT_PUBLIC_URL`, with any path ignored, the default port applied for the scheme (`80` for `http`, `443` for `https`), and the host compared case-insensitively.
+- **Allowed_Host**: In Local_Mode, a request `Host` header host, with any port ignored, that is an IPv4 address literal, a bracketed IPv6 address literal, the exact name `localhost` compared case-insensitively (excluding subdomains such as `foo.localhost` and the trailing-dot form `localhost.`), or a host name listed in `LOCALCHAT_ALLOWED_HOSTS` compared case-insensitively.
 - **Same_Server_Participants**: Participants connected to the same LocalChat server instance and Session.
 - **Session**: An in-memory communication space containing Participants, bounded Chat_History, active Game_State, and active Transfer_State.
 - **Session_ID**: A server-generated identifier used by the Protocol to address a Session.
@@ -301,13 +302,15 @@ This document defines the complete LocalChat project foundation and its two prod
 6. THE Shared_Server SHALL expose administrative behavior only through authorization enforced by the Server_Authority.
 7. THE LocalChat SHALL represent the PIN as a convenience access code rather than an authentication credential.
 8. THE LocalChat SHALL represent the Display_Name as a public label rather than an authentication credential.
-9. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has no `Origin` header, THE Shared_Server SHALL accept the upgrade.
-10. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has an `Origin` header whose host and port equal the host and port of the request `Host` header, with default ports applied by scheme (`80` for `http`, `443` for `https`) and without comparing schemes, THE Shared_Server SHALL accept the upgrade.
+9. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has no `Origin` header and has a `Host` header whose host is an Allowed_Host, THE Shared_Server SHALL accept the upgrade.
+10. WHILE Local_Mode is active, WHEN a WebSocket upgrade request has a `Host` header whose host is an Allowed_Host and an `Origin` header whose host and port equal the host and port of the request `Host` header, with default ports applied by scheme (`80` for `http`, `443` for `https`) and without comparing schemes, THE Shared_Server SHALL accept the upgrade.
 11. WHILE Local_Mode is active, IF a WebSocket upgrade request has an `Origin` header that is the literal `null`, is malformed, or has a host or port different from the request `Host` header, THEN THE Shared_Server SHALL reject the request with HTTP `403 Forbidden` before the upgrade completes.
 12. WHILE Hosted_Mode is active, WHEN a WebSocket upgrade request has an `Origin` header equal to the Public_Origin, THE Shared_Server SHALL accept the upgrade.
 13. WHILE Hosted_Mode is active, IF a WebSocket upgrade request has no `Origin` header, an `Origin` header that is the literal `null`, a malformed `Origin` header, or an `Origin` header different from the Public_Origin, THEN THE Shared_Server SHALL reject the request with HTTP `403 Forbidden` before the upgrade completes.
-14. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header, THE Rate_Limiter SHALL leave every rate-limit and WebSocket-connection budget unchanged.
-15. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header, THE Shared_Server SHALL record diagnostics without the `Origin` header value.
+14. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header or its `Host` header, THE Rate_Limiter SHALL leave every rate-limit and WebSocket-connection budget unchanged.
+15. WHEN the Shared_Server rejects a WebSocket upgrade request because of its `Origin` header or its `Host` header, THE Shared_Server SHALL record the rejection reason in diagnostics without the `Origin` header value or the `Host` header value.
+16. WHILE Local_Mode is active, IF a WebSocket upgrade request has no `Host` header, a malformed `Host` header, more than one `Host` header, or a `Host` header whose host is not an Allowed_Host, THEN THE Shared_Server SHALL reject the request with HTTP `403 Forbidden` before the upgrade completes, whether or not the request has an `Origin` header.
+17. WHILE Hosted_Mode is active, THE Shared_Server SHALL decide WebSocket upgrade acceptance from the `Origin` header under criteria 12 and 13 without applying the Allowed_Host check.
 
 ### Requirement 15: Privacy, logging, and ephemeral state
 
@@ -404,6 +407,12 @@ This document defines the complete LocalChat project foundation and its two prod
 7. THE LocalChat_Web SHALL avoid hard-coded localhost, loopback, fixed-port, Render, or custom-domain URLs in browser requests.
 8. THE LocalChat SHALL keep deployment-specific values in Configuration rather than separate product implementations.
 9. WHEN `LOCALCHAT_PUBLIC_URL` is absent in Local_Mode, THE Configuration SHALL complete validation without a Public_Origin.
+10. WHEN `LOCALCHAT_ALLOWED_HOSTS` is absent, empty, or contains only whitespace in Local_Mode, THE Configuration SHALL complete validation with no configured Allowed_Host names.
+11. WHEN `LOCALCHAT_ALLOWED_HOSTS` contains a non-whitespace character in Local_Mode, THE Configuration SHALL split the value at commas, trim whitespace surrounding each entry, and normalize each entry to lowercase.
+12. IF a `LOCALCHAT_ALLOWED_HOSTS` entry is not a DNS host name made of letter, digit, and hyphen labels with no leading or trailing hyphen, at most 63 bytes per label, and at most 253 bytes in total, or the entry contains a port, scheme, path, wildcard, IP address literal, or trailing dot, THEN THE Configuration SHALL return a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS` before network startup.
+13. IF `LOCALCHAT_ALLOWED_HOSTS` contains more than 32 entries, THEN THE Configuration SHALL return a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS` before network startup.
+14. IF `LOCALCHAT_ALLOWED_HOSTS` contains a non-whitespace character in Hosted_Mode, THEN THE Configuration SHALL return a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS` before network startup.
+15. WHEN the Configuration returns an error for `LOCALCHAT_ALLOWED_HOSTS`, THE Configuration SHALL omit the configured value from the error.
 
 ### Requirement 20: Delivery sequencing and optional capabilities
 

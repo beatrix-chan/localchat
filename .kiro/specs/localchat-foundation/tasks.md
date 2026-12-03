@@ -250,6 +250,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Update the developer guide and user manual pages that describe `LOCALCHAT_PUBLIC_URL`, WebSocket connections, or security to match; do not create or change `render.yaml`.
     - _Requirements: 14.9, 14.10, 14.11, 14.12, 14.13, 14.14, 14.15, 18.3, 19.5, 19.9_
 
+  - [x] 6.12 Enforce the local-mode Host allowlist on WebSocket upgrades
+    - Add optional `LOCALCHAT_ALLOWED_HOSTS` parsing and validation (comma-separated DNS names, surrounding whitespace trimmed, lowercase-normalized, at most 32 entries, field-specific error naming the key without echoing the value) and reject a non-blank value in hosted mode.
+    - In local mode, require every upgrade on both routes (`/api/events` and `/api/sessions/<session>/events`) to carry exactly one `Host` whose host is an IPv4 literal, a bracketed IPv6 literal, `localhost` (exact, case-insensitive), or a configured name, in addition to the existing Origin rule; reject others with a plain 403 before upgrading, spending no budget, taking no task-tracker token, and never logging the Host value. Leave hosted-mode upgrade behavior unchanged.
+    - Add tests including at minimum: `Origin` and `Host` both `evil.example:8787` gets 403 in local mode; a missing Origin with a non-allowed Host gets 403 in local mode; IPv4, bracketed IPv6, and `localhost` Hosts are accepted; a configured name is accepted (case-insensitively) and `foo.localhost` is rejected; malformed `LOCALCHAT_ALLOWED_HOSTS` entries and setting it in hosted mode fail with an error naming the key; hosted-mode behavior is unchanged.
+    - Update the developer guide and user manual pages describing configuration, WebSocket connections, debugging 403s, and security; note that a TUI joining a local network session by host name needs that name in `LOCALCHAT_ALLOWED_HOSTS` on the host's server. Do not create or change `render.yaml`.
+    - _Requirements: 14.9, 14.10, 14.14, 14.15, 14.16, 14.17, 19.10, 19.11, 19.12, 19.13, 19.14, 19.15_
+
 - [x] 7. Checkpoint - Verify the shared foundation gate
   - Ensure all shared Core and server tests pass, ask the user if questions arise.
 
@@ -473,11 +480,12 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
   - [ ]* 20.2 Add hosted-mode configuration and restart tests
     - Verify required binding and port behavior, health, origin-safe WebSockets (upgrades accepted only from the configured Public_Origin, others refused with `403`, per Requirements 14.12 and 14.13), strict hosted limits, disabled discovery, explicit public-session enablement, cross-realm rejection, and empty state after service-state reconstruction.
+    - Verify that hosted mode refuses to start when `LOCALCHAT_ALLOWED_HOSTS` is set, with an error naming the key, and that hosted upgrades do not apply the local-mode Host allowlist.
     - Verify that hosted mode applies a strict session-creation limit and that an over-limit `session.create` returns a typed limit error and creates no session.
     - Verify that hosted mode applies a strict total session cap (`LOCALCHAT_MAX_SESSIONS`) and that `session.create` at the cap returns `CAPACITY_EXCEEDED` and creates no session.
     - Verify that spoofed `X-Forwarded-For` headers are ignored, and rate-limit scopes use the socket address, when `LOCALCHAT_TRUSTED_PROXY` is off and always in local mode.
     - Verify that with the setting on, client-supplied entries left of the rightmost untrusted hop cannot change the rate-limit scope, and a missing or malformed header falls back to the socket address.
-    - _Requirements: 14.1, 14.3, 14.4, 14.12, 14.13, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17_
+    - _Requirements: 14.1, 14.3, 14.4, 14.12, 14.13, 14.17, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17, 19.14_
 
 - [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
   - Ensure all tests pass, ask the user if questions arise.
@@ -510,24 +518,25 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     { "id": 9, "tasks": ["6.3", "6.4", "6.5"] },
     { "id": 10, "tasks": ["6.6", "6.7", "6.8", "6.9", "6.10"] },
     { "id": 11, "tasks": ["6.11"] },
-    { "id": 12, "tasks": ["7"] },
-    { "id": 13, "tasks": ["8.1", "9.1"] },
-    { "id": 14, "tasks": ["8.2", "8.3", "9.2", "9.3"] },
-    { "id": 15, "tasks": ["8.4", "9.4"] },
-    { "id": 16, "tasks": ["10"] },
-    { "id": 17, "tasks": ["11.1", "11.2"] },
-    { "id": 18, "tasks": ["11.3", "11.4"] },
-    { "id": 19, "tasks": ["12"] },
-    { "id": 20, "tasks": ["13.1", "13.2", "14.1", "15.1"] },
-    { "id": 21, "tasks": ["13.3", "13.4", "14.2", "15.2", "15.3", "15.4", "16.1"] },
-    { "id": 22, "tasks": ["14.3", "14.4", "16.2", "16.3", "16.4"] },
-    { "id": 23, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
-    { "id": 24, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
-    { "id": 25, "tasks": ["18.3"] },
-    { "id": 26, "tasks": ["19"] },
-    { "id": 27, "tasks": ["20.1"] },
-    { "id": 28, "tasks": ["20.2"] },
-    { "id": 29, "tasks": ["21"] }
+    { "id": 12, "tasks": ["6.12"] },
+    { "id": 13, "tasks": ["7"] },
+    { "id": 14, "tasks": ["8.1", "9.1"] },
+    { "id": 15, "tasks": ["8.2", "8.3", "9.2", "9.3"] },
+    { "id": 16, "tasks": ["8.4", "9.4"] },
+    { "id": 17, "tasks": ["10"] },
+    { "id": 18, "tasks": ["11.1", "11.2"] },
+    { "id": 19, "tasks": ["11.3", "11.4"] },
+    { "id": 20, "tasks": ["12"] },
+    { "id": 21, "tasks": ["13.1", "13.2", "14.1", "15.1"] },
+    { "id": 22, "tasks": ["13.3", "13.4", "14.2", "15.2", "15.3", "15.4", "16.1"] },
+    { "id": 23, "tasks": ["14.3", "14.4", "16.2", "16.3", "16.4"] },
+    { "id": 24, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
+    { "id": 25, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
+    { "id": 26, "tasks": ["18.3"] },
+    { "id": 27, "tasks": ["19"] },
+    { "id": 28, "tasks": ["20.1"] },
+    { "id": 29, "tasks": ["20.2"] },
+    { "id": 30, "tasks": ["21"] }
   ]
 }
 ```

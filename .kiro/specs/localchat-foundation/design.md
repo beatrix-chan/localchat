@@ -44,6 +44,7 @@ The design uses the following current official guidance:
 - daisyUI 5 documents a no-install CDN setup that loads its stylesheet together with the Tailwind CSS 4 browser runtime from jsDelivr. This is the preferred frontend styling integration for the Public Demo, with simpler CDN and plain-CSS fallbacks retained for compatibility. [daisyUI CDN installation](https://daisyui.com/docs/cdn/)
 - Tailwind CSS documents `@tailwindcss/browser@4` for browser-side use without a build step and supports Tailwind-aware custom CSS. Tailwind describes this browser CDN as development-oriented; LocalChat explicitly accepts that tradeoff for the limited Public Demo to avoid a Node frontend pipeline. A production expansion beyond the Public Demo must revisit this decision. [Tailwind CSS Play CDN](https://tailwindcss.com/docs/installation/play-cdn)
 - The WebSocket protocol relies on the browser-supplied `Origin` header to let a server reject cross-origin connections from browser pages; non-browser clients may omit it. An opaque origin serializes as the literal `null`. [RFC 6455 §10.2](https://www.rfc-editor.org/rfc/rfc6455#section-10.2), [RFC 6454 §6.2](https://www.rfc-editor.org/rfc/rfc6454#section-6.2)
+- HTTP/1.1 clients must send exactly one `Host` header that matches the target URI authority. RFC 9112 directs servers to answer a missing, repeated, or invalid `Host` with `400 Bad Request`; LocalChat's approved local-mode Host allowlist answers these upgrade requests with `403 Forbidden` instead, to match Origin rejections. [RFC 9112 §3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2)
 - daisyUI documents custom CDN themes through theme CSS variables selected with `data-theme`. LocalChat keeps its application-specific light and dark theme definitions in `apps/localchat-web/style.css`. [daisyUI themes](https://daisyui.com/docs/themes/)
 
 No Cargo manifests exist yet, so exact crate versions will be selected during workspace initialization after compatibility checks. The design names APIs and ownership boundaries without adding dependencies or application code.
@@ -237,7 +238,7 @@ Trust boundaries exist at CLI input, browser forms, WebSocket frames, HTTP reque
 
 Validation proceeds from cheapest to most expensive:
 
-1. Route, WebSocket upgrade `Origin` policy, and body/frame size limits.
+1. Route, WebSocket upgrade `Host` and `Origin` policy, and body/frame size limits.
 2. JSON shape and protocol version.
 3. Realm and session lookup.
 4. Server-issued connection identity.
@@ -259,7 +260,7 @@ PINs are convenience access codes. They are generated with a secure random sourc
 - LocalChat Web always disables LAN discovery.
 - File transfer is off unless limits, temporary directory, and cleanup supervision validate successfully.
 - Public hosted session creation is off unless explicitly enabled.
-- Deployment configuration is not introduced until local-first validation passes. When it is (task 20), `render.yaml` must set `LOCALCHAT_PUBLIC_URL` to the Public Demo's HTTPS URL, because hosted mode requires it to start and to authorize WebSocket upgrades.
+- Deployment configuration is not introduced until local-first validation passes. When it is (task 20), `render.yaml` must set `LOCALCHAT_PUBLIC_URL` to the Public Demo's HTTPS URL, because hosted mode requires it to start and to authorize WebSocket upgrades. It must not set `LOCALCHAT_ALLOWED_HOSTS`, because hosted mode refuses to start with that key set.
 
 ## Components and Interfaces
 
@@ -426,17 +427,28 @@ The WebSocket route configures maximum frame/message sizes at upgrade time. It a
 
 Connection shutdown sends `server.shutdown` with a bounded write timeout. The task tracker waits for connection tasks; cleanup does not rely on dropping futures alone.
 
-#### WebSocket Origin policy
+#### WebSocket Origin and Host policy
 
-Both upgrade routes, `/api/events` and `/api/sessions/<session>/events`, check the `Origin` header before any other upgrade work. The check lives in `skeleton-server`, so LocalChat TUI and LocalChat Web share one implementation. The rule depends on `DeploymentMode`, not on the product realm, so LocalChat Web running in Local_Mode for development follows the same rule as the TUI server.
+Both upgrade routes, `/api/events` and `/api/sessions/<session>/events`, check the `Host` and `Origin` headers before any other upgrade work. The check lives in `skeleton-server`, so LocalChat TUI and LocalChat Web share one implementation. The rule depends on `DeploymentMode`, not on the product realm, so LocalChat Web running in Local_Mode for development follows the same rule as the TUI server.
 
-- **Local_Mode** accepts an upgrade with no `Origin` header, which is how terminal clients connect, or with a same-origin `Origin`. Same-origin means the `Origin` host and port equal the `Host` header host and port. Hosts compare case-insensitively. An absent port takes the default for the `Origin` scheme (`80` for `http`, `443` for `https`), and an absent `Host` port takes the same default. Schemes are not compared, because the server cannot tell whether a proxy terminated TLS. A missing or malformed `Host` header makes any present `Origin` fail the comparison.
-- **Hosted_Mode** accepts only an `Origin` equal to the Public_Origin. The configuration loader derives Public_Origin once from `LOCALCHAT_PUBLIC_URL`: scheme, lowercase host, and port with the scheme default applied, with any path discarded. The received `Origin` is normalized the same way before comparison. A missing `Origin` is rejected in this mode.
+- **Local_Mode Host allowlist** applies to every upgrade, with or without an `Origin` header. The request must carry exactly one `Host` header that parses as `host[:port]`, where a port, when present, is 1 to 5 decimal digits no greater than `65535`. Any port is accepted; only the host part is checked. The host must be an Allowed_Host:
+  - an IPv4 address literal in dotted-decimal form;
+  - a bracketed IPv6 address literal, such as `[::1]` or `[fe80::1]` (an unbracketed IPv6 value is malformed);
+  - `localhost`, matched exactly and case-insensitively, so `foo.localhost` and `localhost.` are not allowed;
+  - a host name in the validated `LOCALCHAT_ALLOWED_HOSTS` list, compared after lowercasing the received host.
+
+  A missing, repeated, or malformed `Host` header, or a host outside this set, is rejected.
+- **Local_Mode Origin rule** applies after the Host allowlist passes. An upgrade with no `Origin` header, which is how terminal clients connect, is accepted. An upgrade with a same-origin `Origin` is accepted. Same-origin means the `Origin` host and port equal the `Host` header host and port. Hosts compare case-insensitively. An absent port takes the default for the `Origin` scheme (`80` for `http`, `443` for `https`), and an absent `Host` port takes the same default. Schemes are not compared, because the server cannot tell whether a proxy terminated TLS.
+- **Hosted_Mode** accepts only an `Origin` equal to the Public_Origin and does not apply the Host allowlist; hosted behavior is unchanged by it. The configuration loader derives Public_Origin once from `LOCALCHAT_PUBLIC_URL`: scheme, lowercase host, and port with the scheme default applied, with any path discarded. The received `Origin` is normalized the same way before comparison. A missing `Origin` is rejected in this mode.
 - In both modes, the literal `null`, a value that does not parse as a `scheme://host[:port]` origin, and any non-matching origin are rejected.
 
-A rejection is a plain `403 Forbidden` HTTP response returned before the upgrade completes, following the existing `Result<Channel, Status>` route pattern. No WebSocket is opened and no protocol `system.error` is sent. The check runs before `ServiceState::admit`, so a rejected upgrade spends no WebSocket-connection or other rate-limit budget, and it runs before a task-tracker token is taken, so it is not tracked as a connection task. Diagnostics record only that an upgrade was refused for its origin, with route and mode; they never record the `Origin` value.
+The Host allowlist defends local mode against DNS rebinding. An attacker who controls a name such as `evil.example` can serve a page from it and then re-point the name at a LAN host's address. The page is then same-origin with itself: the browser sends `Origin: http://evil.example:8787` together with `Host: evil.example:8787`, which passes the same-origin comparison alone. Requiring the `Host` to be an IP literal, `localhost`, or an operator-listed name rejects that request, because the attacker's name is none of those. A TUI that joins a local network session by host name, rather than by IP address, therefore needs that name in `LOCALCHAT_ALLOWED_HOSTS` on the host's server.
 
-The policy is a pure function of mode, Public_Origin, the `Origin` header, and the `Host` header, so it is unit-tested directly and covered end to end with Rocket's asynchronous client.
+Check order in Local_Mode is: Host header count and syntax, Host allowlist membership, then the Origin rule. Hosted_Mode runs only the Origin rule. A rejection is a plain `403 Forbidden` HTTP response returned before the upgrade completes, following the existing `Result<Channel, Status>` route pattern. No WebSocket is opened and no protocol `system.error` is sent. The check runs before `ServiceState::admit`, so a rejected upgrade spends no WebSocket-connection or other rate-limit budget, and it runs before a task-tracker token is taken, so it is not tracked as a connection task. Diagnostics record only the rejection reason (Host or Origin), route, and mode; they never record the `Host` or `Origin` value.
+
+RFC 9112 §3.2 asks servers to answer a missing, repeated, or invalid `Host` with `400`. The approved policy uses `403` for every rejected upgrade so clients see one refusal status. If the underlying HTTP stack rejects such a request with `400` before the route runs, the upgrade still never completes and no budget is spent; tests that construct these requests through Rocket's client assert the route-level `403`.
+
+The policy is a pure function of mode, Public_Origin, the validated allowed host names, the `Host` header values, and the `Origin` header, so it is unit-tested directly and covered end to end with Rocket's asynchronous client.
 
 #### HTTP routes
 
@@ -454,7 +466,9 @@ HTTP routes that mutate session state call the same authority as WebSocket comma
 
 Configuration is parsed into a raw structure, then validated into `ValidatedConfig`. No listener starts until all required security limits are present, positive, internally consistent, and safe for the selected mode. Errors identify the field but do not include secrets.
 
-Hosted mode derives the listener port from `PORT`, binds `0.0.0.0`, disables discovery, requires explicit public-session enablement, requires `LOCALCHAT_PUBLIC_URL`, and applies hosted limits. If `LOCALCHAT_PUBLIC_URL` is absent in hosted mode, loading fails before network startup with a field-specific error naming `LOCALCHAT_PUBLIC_URL`. Local mode defaults to port `8787` and treats `LOCALCHAT_PUBLIC_URL` as optional. When the URL is present, the loader derives the normalized Public_Origin from it, and the server uses Public_Origin to authorize hosted WebSocket upgrades (see "WebSocket Origin policy"). `LOCALCHAT_PUBLIC_URL` is never a browser request base: browser URLs are derived from `window.location.origin` in every mode. The future `render.yaml` created by task 20 must set `LOCALCHAT_PUBLIC_URL`, because hosted mode does not start without it.
+Hosted mode derives the listener port from `PORT`, binds `0.0.0.0`, disables discovery, requires explicit public-session enablement, requires `LOCALCHAT_PUBLIC_URL`, and applies hosted limits. If `LOCALCHAT_PUBLIC_URL` is absent in hosted mode, loading fails before network startup with a field-specific error naming `LOCALCHAT_PUBLIC_URL`. Local mode defaults to port `8787` and treats `LOCALCHAT_PUBLIC_URL` as optional. When the URL is present, the loader derives the normalized Public_Origin from it, and the server uses Public_Origin to authorize hosted WebSocket upgrades (see "WebSocket Origin and Host policy").
+
+`LOCALCHAT_ALLOWED_HOSTS` is optional in local mode. A value that is absent, empty, or only whitespace yields an empty name list; IP literals and `localhost` remain allowed regardless. Otherwise the loader splits the value at commas, trims surrounding whitespace from each entry, lowercases it, and validates it as a DNS host name: one or more dot-separated labels of ASCII letters, digits, and hyphens, no label starting or ending with a hyphen, each label at most 63 bytes, and the whole name at most 253 bytes. Entries that are empty, contain a port, scheme, path, or wildcard, end with a dot, or parse as an IP address literal are malformed. More than 32 entries is an error. Duplicates after lowercasing are harmless and may be collapsed. Every failure is a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS` that does not echo the value or the offending entry. In hosted mode a value with any non-whitespace character fails with a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS`, because hosted upgrades are authorized only by Public_Origin. `LOCALCHAT_PUBLIC_URL` is never a browser request base: browser URLs are derived from `window.location.origin` in every mode. The future `render.yaml` created by task 20 must set `LOCALCHAT_PUBLIC_URL`, because hosted mode does not start without it.
 
 #### Expiration and shutdown supervisor
 
@@ -587,6 +601,7 @@ pub struct ValidatedConfig {
     pub bind: SocketAddr,
     pub public_url: Option<Url>,          // always Some in hosted mode
     pub public_origin: Option<PublicOrigin>, // derived from public_url
+    pub allowed_hosts: AllowedHostNames,  // from LOCALCHAT_ALLOWED_HOSTS; lowercase, <= 32; always empty in hosted mode
     pub capabilities: CapabilitySet,
     pub limits: SecurityLimits,
     pub durations: DurationLimits,
@@ -1015,9 +1030,9 @@ For all declared filenames, extensions, content types, sizes, and byte streams, 
 
 ### Property 32: Configuration validation is total and mode-safe
 
-For all environment maps, parsing either produces a validated configuration with every required positive and internally consistent limit plus safe mode defaults, or returns a field-specific error before listener construction; hosted configurations always bind as required, disable discovery, require explicit public-session enablement, and require `LOCALCHAT_PUBLIC_URL`, failing with an error naming `LOCALCHAT_PUBLIC_URL` when it is absent; local configurations validate with or without `LOCALCHAT_PUBLIC_URL`; and every validated configuration that has a public URL carries the normalized Public_Origin derived from it.
+For all environment maps, parsing either produces a validated configuration with every required positive and internally consistent limit plus safe mode defaults, or returns a field-specific error before listener construction; hosted configurations always bind as required, disable discovery, require explicit public-session enablement, and require `LOCALCHAT_PUBLIC_URL`, failing with an error naming `LOCALCHAT_PUBLIC_URL` when it is absent; local configurations validate with or without `LOCALCHAT_PUBLIC_URL`; every validated configuration that has a public URL carries the normalized Public_Origin derived from it; local configurations accept `LOCALCHAT_ALLOWED_HOSTS` exactly when it is absent or blank, or is a comma-separated list of at most 32 valid DNS host names, and then carry the trimmed, lowercased names; any malformed or over-cap value, and any non-blank value in hosted mode, fails with an error naming `LOCALCHAT_ALLOWED_HOSTS` that does not contain the configured value.
 
-**Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9**
+**Validates: Requirements 14.1, 14.2, 18.1, 18.5, 18.6, 18.7, 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.8, 19.9, 19.10, 19.11, 19.12, 19.13, 19.14, 19.15**
 
 ### Property 33: Rate limits are independent and state-preserving on rejection
 
@@ -1092,7 +1107,7 @@ The transport preserves `request_id` only after it passes size and syntax checks
   - Known code with a mismatched message: a malformed error payload. The peer text is discarded and not displayed or logged. An isolated violation keeps the connection open; the existing repeated or unsafe protocol-violation policy may close it.
   - Unknown code under a supported major version: a non-fatal compatibility outcome, distinct from `UnknownEventEnvelope`. Only validated correlation metadata needed to resolve the request is kept. The peer message and any other untrusted display text are discarded. The UI shows a fixed local fallback, for example `This server returned an error this client does not recognize.` The raw code may be kept only as bounded, escaped diagnostic metadata and is never shown as user-facing text. The connection stays open.
 - Error codes are closed and stable for senders within a protocol major version, and adding a new code is a backward-compatible extension. The wire code and its canonical safe message form one versioned compatibility contract. Changing the canonical message of an existing code is wire-incompatible, because exact-match decoding rejects it, so it must not happen in protocol v1 and requires a new major version. Local UI wording changes map the unchanged code to local UI copy outside the wire payload instead of changing `safe_message()`. Version 1 stays the current version, and there is no minor-version negotiation.
-- A WebSocket upgrade refused by the Origin policy receives a plain HTTP `403 Forbidden` before the upgrade completes. It has no protocol error payload, spends no rate-limit budget, and its `Origin` value is not logged.
+- A WebSocket upgrade refused by the Origin rule or, in local mode, by the Host allowlist receives a plain HTTP `403 Forbidden` before the upgrade completes. It has no protocol error payload, spends no rate-limit budget, takes no task-tracker token, and its `Host` and `Origin` values are not logged; diagnostics record only whether Host or Origin caused the refusal, with route and mode.
 - Broadcast lag triggers a canonical snapshot/resynchronization path. The client does not guess missing state.
 - Disconnect moves an admitted participant into grace state. It does not immediately transfer host authority or delete identity.
 - Temporary-file errors revoke authorization and initiate idempotent cleanup. A failed deletion is retried without restoring download access.
@@ -1114,7 +1129,9 @@ The workspace uses complementary unit, property, integration, rendering, documen
 - TUI reducer and keymap tests cover onboarding actions, help keys, errors, required actions, game overlay behavior, and broad-compatible logo use.
 - Web DOM tests cover semantic regions, exact labels, focus behavior, status announcements, icon links, hosted/public-demo copy, the Isolation Notice, and narrow game/chat accessibility.
 - Configuration examples cover absent environment variables and representative malformed values, including hosted mode without `LOCALCHAT_PUBLIC_URL` failing with an error naming it and local mode loading without it.
+- `LOCALCHAT_ALLOWED_HOSTS` examples cover absent, empty, and whitespace-only values; trimming and lowercasing; and field-specific errors that name the key without echoing the value for an empty entry, a port, a scheme, a path, a wildcard, an IP literal, a trailing dot, a leading or trailing hyphen, a 64-byte label, a name over 253 bytes, 33 entries, and any non-blank value in hosted mode.
 - Origin-policy examples cover, in local mode, an accepted missing `Origin`, an accepted same-origin `Origin` (including default-port and host-case normalization), and `403` for a cross-site `Origin`, `null`, and a malformed value; and, in hosted mode, an accepted Public_Origin and `403` for a missing `Origin`, `null`, a malformed value, and a different origin.
+- Host-allowlist examples cover, in local mode, `403` when `Origin` and `Host` are both `evil.example:8787`, `403` for a missing `Origin` with a non-allowed `Host`, accepted IPv4, bracketed IPv6, and `localhost` hosts with and without a port, `localhost` in mixed case, a configured name accepted case-insensitively, and `403` for `foo.localhost`, `localhost.`, an unbracketed IPv6 value, a missing `Host`, a repeated `Host`, and a malformed port; and, in hosted mode, that a non-allowed `Host` with the Public_Origin is still accepted and Origin outcomes are unchanged.
 - Download examples verify attachment disposition, sanitized filename, conservative content type, and anti-sniffing headers.
 
 #### Property-based tests
@@ -1144,7 +1161,7 @@ Property tests run against pure Core logic or in-memory fakes. They do not perfo
 #### Integration tests
 
 - Each application has its own integration suite and can run that suite using only the application and its relevant shared crates; neither suite imports the other application or waits for the other suite.
-- Rocket asynchronous clients exercise HTTP routes, WebSocket upgrades and their Origin policy on both routes (allowed origins upgrade; rejected origins get `403`, spend no connection budget, and leave no tracked task), managed state, health checks, static assets, `/docs`, upload/download authorization, and graceful shutdown. Tests that depend on shutdown fairings explicitly terminate the test client.
+- Rocket asynchronous clients exercise HTTP routes, WebSocket upgrades and their Origin and Host policy on both routes (allowed requests upgrade; rejected Origin or Host values get `403`, spend no connection budget, and leave no tracked task), managed state, health checks, static assets, `/docs`, upload/download authorization, and graceful shutdown. Tests that depend on shutdown fairings explicitly terminate the test client.
 - Two independently built server fixtures, one per realm, verify that identifiers and traffic cannot cross registries without requiring either application to link to the other.
 - The TUI adapter and Web adapter each run the shared canonical protocol fixture catalog in their own suite and emit or expose normalized logical outcomes for later review.
 - Transfer tests use a per-test temporary directory outside configured static roots and verify deletion after every terminal outcome.
@@ -1184,7 +1201,7 @@ Property 37 is executed in this post-development review harness with generated c
 
 #### Security tests
 
-- Redaction tests use sentinel secrets and content and scan structured output for exact and encoded forms. Origin-rejection diagnostics are checked the same way with a sentinel `Origin` value.
+- Redaction tests use sentinel secrets and content and scan structured output for exact and encoded forms. Origin- and Host-rejection diagnostics are checked the same way with sentinel `Origin` and `Host` values, and `LOCALCHAT_ALLOWED_HOSTS` configuration errors are checked with a sentinel entry.
 - Authorization tests vary participant, session, realm, connection, transfer, and token components independently.
 - Limits test exact boundaries, one-beyond boundaries, replenishment, and independent operation classes using fake time.
 - File tests cover traversal-like names, Unicode/confusable names, MIME/extension disagreement, oversized chunks, slow uploads, hash mismatch, token replay, and cross-participant access.
