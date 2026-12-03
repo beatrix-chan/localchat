@@ -1,0 +1,12 @@
+:root {
+  --color-accent: #9046FF;
+}
+
+:root[data-theme="dark"] {
+    --color-accent: #9147ff;
+    --color-bg: #0f0f0f;
+    --color-surface: #141018;
+    --color-fg: #e8e8e8;
+    --color-pre-bg: #1b1622;
+    --color-code-bg: #2b1f37b0;
+}
