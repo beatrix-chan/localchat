@@ -10,6 +10,17 @@ name = "localchat-tui"
 path = "src/main.rs"
 
 [dependencies]
+clap.workspace = true
+futures-util.workspace = true
+# Terminal setup, restore, and drawing. Input types come from the same
+# crossterm version through `skeleton_tui::crossterm`.
+ratatui.workspace = true
+# Used only to embed the shared server: silence Rocket's console output,
+# leave Ctrl+C to the terminal interface, and learn the bound address.
+rocket.workspace = true
 skeleton-core = { path = "../../crates/skeleton-core" }
 skeleton-server = { path = "../../crates/skeleton-server" }
 skeleton-tui = { path = "../../crates/skeleton-tui" }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite.workspace = true
