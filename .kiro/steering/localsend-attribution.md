@@ -20,7 +20,7 @@ Maintain two declaration files:
 
 ```text
 /DECLARATION.md
-/docs/DECLARATION.md
+/docs/content/legal/DECLARATION.md
 ```
 
 Both files must be kept synchronized in substance. The root file is the authoritative project-level declaration; the documentation copy must present the same information in a user- and contributor-facing form.

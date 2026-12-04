@@ -319,7 +319,7 @@ Consider a task complete only when:
 - Keep documentation synchronized with implemented behavior
 - Consult MCP-accessible documentation before implementing unfamiliar APIs
 - Run formatting, clippy, and tests before declaring work complete
-- Maintain `/DECLARATION.md` and `/docs/DECLARATION.md`
+- Maintain `/DECLARATION.md` and `/docs/content/legal/DECLARATION.md`
 - Update both declaration files whenever LocalSend material is referenced, adapted, or copied
 - Preserve LocalSend copyright, license, and attribution notices where required
 - Use precise language: distinguish inspiration, reference, adaptation, and copying
