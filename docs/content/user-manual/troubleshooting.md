@@ -49,4 +49,21 @@ A startup message such as `invalid configuration value for LOCALCHAT_ENV` names 
 
 Run `cargo build --workspace`. Check that Rust is installed with `rustc --version`.
 
-Nearby-session discovery and file transfer are not available yet, so there is nothing to troubleshoot for them *(planned)*.
+## "Nearby sessions is not available in this version."
+
+Nearby sessions needs `LOCALCHAT_DISCOVERY_ENABLED=true` when LocalChat TUI starts, and a current-LAN interface: a network interface, other than loopback, with an IPv4 address and netmask. Quit, then start again with the variable set:
+
+```sh
+LOCALCHAT_DISCOVERY_ENABLED=true localchat-tui --bind 0.0.0.0
+```
+
+On Windows PowerShell, run `$env:LOCALCHAT_DISCOVERY_ENABLED = "true"` first. If the device is not connected to a network, connect it and start again.
+
+## Nearby sessions is on but the list stays empty
+
+- The other device must also have Nearby sessions turned on, be hosting a session, and be started with `--bind 0.0.0.0` or its LAN address.
+- Both devices must be on the same local network. Sessions outside it are never listed.
+- A firewall may block mDNS, which uses UDP port 5353. Allow LocalChat TUI on private networks.
+- Press <kbd>R</kbd> to refresh. A host that quit drops out of the list within about 30 seconds.
+
+File transfer is not available yet, so there is nothing to troubleshoot for it *(planned)*.

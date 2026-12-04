@@ -24,7 +24,19 @@ Clock and random source are injected, so tests are deterministic.
 
 ## LAN discovery abstraction in `skeleton-server`
 
-The `discovery` module defines the `LanDiscovery` trait (`start`, `stop`, `status`, `advertise`, `browse`) and two adapters. `NoopLanDiscovery` is the default: it is always off and answers `start`, `advertise`, and `browse` with `FEATURE_UNAVAILABLE`. `InMemoryLanDiscovery` runs on a shared `InMemoryNetwork` for tests, with no sockets or multicast. Every adapter starts off, refuses work until `start`, and withdraws its advertisements on `stop`.
+The `discovery` module defines the `LanDiscovery` trait (`start`, `stop`, `status`, `advertise`, `browse`) and three adapters. `NoopLanDiscovery` is the default: it is always off and answers `start`, `advertise`, and `browse` with `FEATURE_UNAVAILABLE`. `InMemoryLanDiscovery` runs on a shared `InMemoryNetwork` for tests, with no sockets or multicast. Every adapter starts off, refuses work until `start`, and withdraws its advertisements on `stop`. `MdnsLanDiscovery` (`discovery/mdns.rs`) is the network adapter, described below.
+
+### mDNS adapter
+
+`MdnsLanDiscovery` uses the `mdns-sd` and `if-addrs` crates, which only `skeleton-server` depends on; LocalChat Web does not depend on them, and a test checks its manifest.
+
+- **Interface.** `select_lan_interface` is a pure function over the interface list. It picks the first IPv4 interface that is not loopback or link-local and whose address and netmask form a valid `LocalSubnet`. `current_lan_interface` applies it to the interfaces that are up. With no such interface, the adapter is not built.
+- **Lifecycle.** `new` opens no socket. `start` creates the daemon, disables every interface and then enables only the selected one, so loopback is never used, and starts browsing `_localchat._tcp.local.`. A dedicated thread, not a Tokio worker, drains the daemon's blocking event channel. `stop` unregisters every advertisement, stops browsing, shuts the daemon down, and joins that thread. Dropping the adapter does the same.
+- **Advertising.** `service_info` names the instance after the record's `dis_` identifier and the mDNS host name `dis-<hex>.local.` after the same identifier, never the device hostname, user account, or hardware identifiers. TXT properties are only `version`, `realm=local_network`, `session_label`, and `requires_host_approval`. Record TTLs are 30 seconds, so a host that disappears without a goodbye drops out quickly. A refresh with unchanged content does not re-register.
+- **Browsing.** `translate` turns a resolved service into a `DiscoveryRecord` with no daemon, socket, or clock access. It rejects TXT data with more than 8 properties, keys over 32 bytes, or values over 64 bytes; a missing or unknown `version`; any realm other than `local_network`; a label that fails `SanitizedLabel::parse`; a malformed approval flag; and an address outside the current `LocalSubnet`. Accepted records expire `MAX_RECORD_LIFETIME` after translation. The adapter keeps at most `MAX_BROWSE_RESULTS` services, removes services the daemon reports as gone, gives each listed record a fresh 30-second expiry at browse time, and passes the list through `DiscoveryFilter`.
+- **Logging.** The adapter reports only `discovery.started`, `discovery.stopped`, `discovery.failed`, and `discovery.discarded` through the diagnostics module, with no addresses, labels, names, or daemon error text.
+- **Errors.** A daemon or thread failure returns `DiscoveryError::Unavailable`, which the app shows as `FEATURE_UNAVAILABLE`.
+- **Tests.** Interface selection, the TXT encode-then-translate round trip, and each translation rejection are unit tests. No test uses real multicast.
 
 A `DiscoveryRecord` holds a `dis_` identifier, a realm, the host's endpoint, a label that passes display-name validation, a host-approval flag, and an expiry time. It has no PIN, participant list, messages, or hosted endpoint. `DiscoveryFilter` keeps a record only if it is a local network session record, requires host approval, names a usable endpoint inside the current `LocalSubnet`, has not expired by the injected clock, and expires within 30 seconds. A browse returns at most 64 records.
 
@@ -32,7 +44,7 @@ A `DiscoveryRecord` holds a `dis_` identifier, a realm, the host's endpoint, a l
 
 ## Nearby sessions in LocalChat TUI
 
-`apps/localchat-tui/src/nearby.rs` wraps a `LanDiscovery` adapter in `Nearby`. `AppSettings::nearby` takes a `NearbySettings` with the adapter, this device's address on the current LAN, the `LocalSubnet`, and a clock. The app offers Nearby sessions only when an adapter is supplied, `LOCALCHAT_DISCOVERY_ENABLED=true`, and the address is inside the subnet; otherwise the feature stays "not available in this version". No concrete LAN protocol is approved yet, so the binary passes `nearby: None` and Nearby sessions is still not available to users *(planned)*. The app tests use `InMemoryLanDiscovery`.
+`apps/localchat-tui/src/nearby.rs` wraps a `LanDiscovery` adapter in `Nearby`. `AppSettings::nearby` takes a `NearbySettings` with the adapter, this device's address on the current LAN, the `LocalSubnet`, and a clock. The app offers Nearby sessions only when an adapter is supplied, `LOCALCHAT_DISCOVERY_ENABLED=true`, and the address is inside the subnet; otherwise the feature stays "not available in this version". `main.rs` supplies `MdnsLanDiscovery` with the interface address, its `LocalSubnet`, and the system clock when `LOCALCHAT_DISCOVERY_ENABLED=true` and `current_lan_interface` finds an interface; otherwise it passes `nearby: None`. The app tests use `InMemoryLanDiscovery`.
 
 When the feature is available:
 
