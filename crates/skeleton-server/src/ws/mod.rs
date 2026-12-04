@@ -134,11 +134,6 @@ impl<'r> FromRequest<'r> for PeerAddress {
             .rocket()
             .state::<ServiceState>()
             .map_or(0, |state| state.config().trusted_proxy_hops());
-        // TEMP proxy-test only: remove before merging.
-        eprintln!(
-            "PROXY-TEST socket={socket:?} xff={:?}",
-            request.headers().get(client_ip::FORWARDED_FOR).collect::<Vec<_>>()
-        );
         let forwarded = request.headers().get(client_ip::FORWARDED_FOR);
         Outcome::Success(Self(client_ip::client_ip(socket, forwarded, proxy_hops)))
     }
