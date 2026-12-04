@@ -19,6 +19,11 @@ pub const PUBLIC_URL: &str = "LOCALCHAT_PUBLIC_URL";
 /// header, separated by commas. IP literals and `localhost` are always
 /// allowed. Must be unset or blank in hosted mode.
 pub const ALLOWED_HOSTS: &str = "LOCALCHAT_ALLOWED_HOSTS";
+/// How many proxies Render places in front of a hosted service (`0` through
+/// `4`; unset or `0` is off). When set to `N`, hosted mode reads the client IP
+/// from the `N`th `X-Forwarded-For` entry counted from the right. Must be
+/// unset or `0` in local mode.
+pub const TRUSTED_PROXY_HOPS: &str = "LOCALCHAT_TRUSTED_PROXY_HOPS";
 /// Whether LAN discovery may be offered (`true` or `false`).
 pub const DISCOVERY_ENABLED: &str = "LOCALCHAT_DISCOVERY_ENABLED";
 /// Whether anyone may create hosted web sessions (`true` or `false`).
@@ -112,6 +117,7 @@ pub const ALL: &[&str] = &[
     BIND_ADDR,
     PUBLIC_URL,
     ALLOWED_HOSTS,
+    TRUSTED_PROXY_HOPS,
     DISCOVERY_ENABLED,
     PUBLIC_SESSIONS_ENABLED,
     FILE_TRANSFER_ENABLED,

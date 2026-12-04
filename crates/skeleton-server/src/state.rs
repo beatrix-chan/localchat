@@ -406,9 +406,10 @@ impl fmt::Debug for ServiceState {
 /// transport does not report shares the unspecified IPv4 address with every
 /// other such peer, so it still has a bounded budget.
 ///
-/// The address is the TCP peer. Forwarding headers are never read, because
-/// any client can set them; behind a proxy, every client shares the proxy's
-/// budget.
+/// The address is the client IP chosen by the WebSocket request guard: the
+/// TCP peer, or in hosted mode with `LOCALCHAT_TRUSTED_PROXY_HOPS` set to `N`,
+/// the `N`th `X-Forwarded-For` entry from the right. With the setting off,
+/// every client behind a proxy shares the proxy's budget.
 pub(crate) fn peer_address(peer: Option<IpAddr>) -> IpAddr {
     match peer {
         None => IpAddr::V4(Ipv4Addr::UNSPECIFIED),

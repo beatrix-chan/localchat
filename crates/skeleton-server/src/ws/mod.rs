@@ -65,6 +65,7 @@
 //! admitted. It is upgraded, sent one uncorrelated `server.shutdown`, and
 //! closed with close code 1001 ("going away").
 
+mod client_ip;
 pub(crate) mod connection;
 pub(crate) mod host;
 pub(crate) mod origin;
@@ -116,9 +117,10 @@ pub(crate) fn websocket_config(max_message_bytes: NonZeroUsize) -> rocket_ws::Co
         .max_frame_size(Some(max_message_bytes.get()))
 }
 
-/// The TCP peer address of a request, if the transport reports one.
+/// The client IP of a request used for requester-scoped rate limits.
 ///
-/// Forwarding headers are never consulted, because any client can set them.
+/// This is the TCP peer address unless hosted mode sets
+/// `LOCALCHAT_TRUSTED_PROXY_HOPS`; see [`client_ip`] for the selection rule.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PeerAddress(pub(crate) Option<IpAddr>);
 
@@ -127,7 +129,13 @@ impl<'r> FromRequest<'r> for PeerAddress {
     type Error = Infallible;
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        Outcome::Success(Self(request.remote().map(|address| address.ip())))
+        let socket = request.remote().map(|address| address.ip());
+        let proxy_hops = request
+            .rocket()
+            .state::<ServiceState>()
+            .map_or(0, |state| state.config().trusted_proxy_hops());
+        let forwarded = request.headers().get(client_ip::FORWARDED_FOR);
+        Outcome::Success(Self(client_ip::client_ip(socket, forwarded, proxy_hops)))
     }
 }
 
