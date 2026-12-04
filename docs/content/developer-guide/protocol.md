@@ -37,7 +37,14 @@ Protocol version `1` is defined in `crates/skeleton-core/src/protocol`. It is JS
 - Transfer: `file.request`, `file.request_received`, `file.requested`, `file.accept`, `file.reject`, `file.cancel`, `file.authorized`, `file.ready`, `file.progress`, `file.complete`, `file.failed`, `file.expired`
 - System: `system.error`, `server.shutdown`
 
-Which direction each event travels, and its exact payload fields, are defined in `protocol/catalog.rs` and the per-family files. Check the code before relying on a payload shape.
+Which direction each event travels, and its exact payload fields, are defined in `protocol/catalog.rs` and the per-family files. The [Event catalog](@/developer-guide/event-catalog.md) is generated from those types and lists each event's direction, example fields, error codes, and a serialized JSON example. A `skeleton-core` test fails when the page is stale. To regenerate it and rebuild the documentation site from the repository root:
+
+```sh
+LOCALCHAT_BLESS_DOCS=1 cargo test -p skeleton-core event_catalog
+zola --root docs build --output-dir "$PWD/apps/localchat-web/public/docs" --force
+```
+
+Use an absolute `--output-dir`; with a relative path the theme's stylesheet lookup fails. On PowerShell, set `$env:LOCALCHAT_BLESS_DOCS='1'` before the test and use `"$PWD\apps\localchat-web\public\docs"`.
 
 ## Error codes
 
