@@ -21,13 +21,16 @@ services:
     plan: free
     autoDeployTrigger: "off"
     buildCommand: >-
+      mkdir -p apps/localchat-web/public/docs &&
+      ( for i in 1 2 3; do git submodule update --init --recursive && break; sleep 20; done &&
       mkdir -p .render/zola &&
       curl -fsSL -o .render/zola/zola.tar.gz
       https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz &&
       echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  .render/zola/zola.tar.gz"
       | sha256sum -c - &&
       tar -xzf .render/zola/zola.tar.gz -C .render/zola &&
-      (cd docs && ../.render/zola/zola build --output-dir ../apps/localchat-web/public/docs --force) &&
+      (cd docs && ../.render/zola/zola build --output-dir ../apps/localchat-web/public/docs --force)
+      || echo "WARNING: docs build skipped" ) &&
       cargo build --release -p localchat-web
     startCommand: ./target/release/localchat-web
     healthCheckPath: /healthz
@@ -46,18 +49,17 @@ services:
         value: 0.0.0.0
       # Required in hosted mode: the Public Demo's https URL. Its origin is
       # the only Origin a WebSocket upgrade may carry.
-      # PLACEHOLDER: confirm this matches the service's real onrender.com
-      # address before deploying.
       - key: LOCALCHAT_PUBLIC_URL
         value: https://localchat.onrender.com
-      # LOCALCHAT_TRUSTED_PROXY_HOPS is deliberately left unset (off). Set it
-      # to N (1-4) only after logging X-Forwarded-For on a non-production
-      # Render service to learn how many proxies Render adds; Render's
-      # documentation does not state this. LOCALCHAT_ALLOWED_HOSTS must stay
-      # unset in hosted mode.
+      # Render adds exactly one X-Forwarded-For hop (tested 2026-12-04 on a
+      # non-production service: a spoofed "1.2.3.4" arrived as
+      # "1.2.3.4,<real ip>"). Re-test if Render's proxy setup changes.
+      # LOCALCHAT_ALLOWED_HOSTS must stay unset in hosted mode.
+      - key: LOCALCHAT_TRUSTED_PROXY_HOPS
+        value: "1"
       - key: LOCALCHAT_DISCOVERY_ENABLED
         value: "false"
       - key: LOCALCHAT_PUBLIC_SESSIONS_ENABLED
-        value: "false"
+        value: "true"
       - key: LOCALCHAT_FILE_TRANSFER_ENABLED
         value: "false"
