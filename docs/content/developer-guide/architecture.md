@@ -28,13 +28,24 @@ The `discovery` module defines the `LanDiscovery` trait (`start`, `stop`, `statu
 
 A `DiscoveryRecord` holds a `dis_` identifier, a realm, the host's endpoint, a label that passes display-name validation, a host-approval flag, and an expiry time. It has no PIN, participant list, messages, or hosted endpoint. `DiscoveryFilter` keeps a record only if it is a local network session record, requires host approval, names a usable endpoint inside the current `LocalSubnet`, has not expired by the injected clock, and expires within 30 seconds. A browse returns at most 64 records.
 
-`require_lan_discovery(realm, capabilities)` returns `FEATURE_UNAVAILABLE` for hosted web sessions and whenever `LOCALCHAT_DISCOVERY_ENABLED` is off, and `lan_discovery_for` hands those contexts the no-op adapter. No concrete LAN protocol exists, and LocalChat TUI does not use the abstraction yet, so Nearby sessions is still not available *(planned)*.
+`require_lan_discovery(realm, capabilities)` returns `FEATURE_UNAVAILABLE` for hosted web sessions and whenever `LOCALCHAT_DISCOVERY_ENABLED` is off, and `lan_discovery_for` hands those contexts the no-op adapter.
+
+## Nearby sessions in LocalChat TUI
+
+`apps/localchat-tui/src/nearby.rs` wraps a `LanDiscovery` adapter in `Nearby`. `AppSettings::nearby` takes a `NearbySettings` with the adapter, this device's address on the current LAN, the `LocalSubnet`, and a clock. The app offers Nearby sessions only when an adapter is supplied, `LOCALCHAT_DISCOVERY_ENABLED=true`, and the address is inside the subnet; otherwise the feature stays "not available in this version". No concrete LAN protocol is approved yet, so the binary passes `nearby: None` and Nearby sessions is still not available to users *(planned)*. The app tests use `InMemoryLanDiscovery`.
+
+When the feature is available:
+
+- <kbd>N</kbd> on the start screen opens the Nearby sessions screen (`Screen::Nearby`). Opening it does not start discovery. <kbd>O</kbd> there, or <kbd>Ctrl</kbd>+<kbd>N</kbd> in a session, emits `TuiEffect::SetNearbySessions`; the app calls `start` or `stop` and reports the result with `TuiModel::set_discovery`. The screen and the Participants pane show `Nearby sessions: on` or `off`.
+- While on, a session this device hosts is advertised with the host's display name as the label, refreshed every 5 seconds with a 15-second lifetime, and withdrawn when the server stops or discovery is turned off. A server bound to loopback is not advertised, because only this device could join it; the status line says so.
+- <kbd>R</kbd> and the 5-second refresh browse the adapter. The app checks every record again with `DiscoveryFilter`, drops its own advertisement, and passes `NearbySession` entries to `TuiModel::set_nearby_sessions`. `NearbyList` in `skeleton-tui` also drops entries that are not local network sessions, keeps one entry per host address, holds at most 64, and is cleared when discovery turns off.
+- <kbd>Enter</kbd> on an entry opens the Join session form with the host address filled in and the PIN focused. The join then follows the normal flow: `session.join` with the PIN, and the host approves or rejects the request.
 
 ## Inside `skeleton-tui`
 
 `TuiModel` holds all terminal state: the display-name screen, Join session form, connection state, the session's canonical presence, bounded chat history with a scroll anchor, the message field, Tic-tac-toe view state, and the status line. `keymap::map_key` turns crossterm key events into `TuiAction` values. The model reduces actions, server events, and connection reports, and returns `TuiEffect` values. The application performs those effects: networking, the local server, secure random names, and saving the display name. `render` draws the model; the layout depends only on the frame size.
 
-The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on.
+The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on, and turns Nearby sessions on only when it has a discovery adapter (see above).
 
 ## Inside `skeleton-web`
 

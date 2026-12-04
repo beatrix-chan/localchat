@@ -41,7 +41,12 @@ If the session is full when you approve, the status line shows `SESSION_FULL` an
 
 ## Nearby sessions
 
-Nearby sessions is planned for LocalChat TUI and is not available in this version. It will stay off until you turn it on, will list only local network sessions on your current network, and will still need host approval.
+Nearby sessions is planned for LocalChat TUI and is not available in this version: pressing <kbd>N</kbd> on the start screen shows "Nearby sessions is not available in this version." Once it is available, it will work like this *(planned)*:
+
+- <kbd>N</kbd> on the start screen opens the Nearby sessions screen. It stays off until you press <kbd>O</kbd>; <kbd>O</kbd> again turns it off. In a session, <kbd>^ Ctrl</kbd> <kbd>N</kbd> turns it on or off. The screen and the Participants pane show `Nearby sessions: on` or `off`.
+- While it is on, a session you host is advertised to nearby devices with your display name. A session that only this device can join is not advertised. Advertisements hold no PIN, messages, or participant list.
+- The list shows only local network sessions on your current network. Hosted web sessions and sessions outside your network are never listed. Press <kbd>R</kbd> to refresh it.
+- Select a session with <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> and press <kbd>Enter</kbd>. The Join session form opens with the address filled in. You still enter the PIN, and the host still approves or rejects your request.
 
 ## Local network sessions and hosted web sessions
 

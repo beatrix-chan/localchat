@@ -111,4 +111,4 @@ When a session ends, its chat, participants, and PIN are removed from memory.
 
 ## Not available in this version
 
-Nearby sessions and file transfer are planned. Their shortcuts stay visible, help lists them, and pressing them shows a notice.
+Nearby sessions and file transfer are planned. Their shortcuts stay visible, help lists them, and pressing them shows a notice. This version has the Nearby sessions screen and its controls, but no way to find sessions on the network yet, so <kbd>N</kbd> and <kbd>^ Ctrl</kbd> <kbd>N</kbd> show "Nearby sessions is not available in this version." See [Creating and joining](@/user-manual/creating-and-joining.md#nearby-sessions) for how it will work *(planned)*.
