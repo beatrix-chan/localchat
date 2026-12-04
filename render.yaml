@@ -44,10 +44,17 @@ services:
         value: demo
       - key: LOCALCHAT_BIND_ADDR
         value: 0.0.0.0
-      # Required in hosted mode: the service's public https URL, for example
-      # its onrender.com address. Entered in the Render Dashboard.
+      # Required in hosted mode: the Public Demo's https URL. Its origin is
+      # the only Origin a WebSocket upgrade may carry.
+      # PLACEHOLDER: confirm this matches the service's real onrender.com
+      # address before deploying.
       - key: LOCALCHAT_PUBLIC_URL
-        sync: false
+        value: https://localchat.onrender.com
+      # LOCALCHAT_TRUSTED_PROXY_HOPS is deliberately left unset (off). Set it
+      # to N (1-4) only after logging X-Forwarded-For on a non-production
+      # Render service to learn how many proxies Render adds; Render's
+      # documentation does not state this. LOCALCHAT_ALLOWED_HOSTS must stay
+      # unset in hosted mode.
       - key: LOCALCHAT_DISCOVERY_ENABLED
         value: "false"
       - key: LOCALCHAT_PUBLIC_SESSIONS_ENABLED
