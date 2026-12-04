@@ -3,3 +3,4 @@ target/
 
 # Zola
 docs/public
+apps/localchat-web/public/
