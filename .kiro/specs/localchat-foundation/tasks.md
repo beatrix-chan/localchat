@@ -349,7 +349,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate canonical event sequences, run each adapter independently, normalize interface-specific state, and compare logical outcomes.
     - **Validates: Requirements 2.7, 2.8, 17.10**
 
-- [~] 14. Implement the gated TUI-only LAN discovery capability
+- [x] 14. Implement the gated TUI-only LAN discovery capability
   - [x] 14.1 Implement the shared discovery abstraction and safe record filtering
     - Add no-op and in-memory adapters, short-lived realm-tagged records, current-LAN filtering, lifecycle control, and typed unavailable outcomes for unsupported or hosted contexts.
     - Add no concrete external discovery crate in this task. The mDNS crates (`mdns-sd`, `if-addrs`) are now approved and are added and implemented by Task 14.5.
@@ -369,7 +369,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Test explicit activation, status display, record expiry, hosted/off-LAN rejection, host approval, and Web unavailability without real multicast or LAN timing.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 17.15_
 
-  - [ ] 14.5 Implement the concrete mDNS LAN discovery adapter
+  - [x] 14.5 Implement the concrete mDNS LAN discovery adapter
     - Add `mdns-sd` 0.22.1 and `if-addrs` 0.15.0 as workspace dependencies in the root `Cargo.toml`, referenced only from `crates/skeleton-server/Cargo.toml`, with only the needed features (prefer `default-features = false`). Verify feature names and APIs against docs.rs before coding. Do not add either crate to LocalChat Web or any other crate.
     - Implement `MdnsLanDiscovery` for `LanDiscovery` in `crates/skeleton-server/src/discovery/mdns.rs` and export it from `discovery/mod.rs`. Use service type `_localchat._tcp.local.`; derive the instance name and mDNS host name from the record's random `DiscoveryId`, never from the device hostname, user account, or hardware identifiers. Publish TXT properties for protocol version, `realm=local_network`, the sanitized session label, and the host-approval flag only. Update the `discovery/mod.rs` module docs that say no concrete protocol is approved.
     - Implement current-LAN interface selection with `if-addrs` as a pure function over the interface list: pick a non-loopback IPv4 interface whose address and netmask build a valid `LocalSubnet`; return none when no such interface exists. Restrict the daemon to the selected interface and never advertise on loopback.
