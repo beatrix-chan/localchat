@@ -843,3 +843,64 @@ async fn hosting_creates_a_session_chats_and_ends_it() -> Result<(), SendError> 
     assert!(state.registry().is_empty());
     Ok(())
 }
+
+/// A unique, empty scratch directory for one docs-mount test.
+fn scratch_docs(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("localchat-web-docs-{name}-{}", std::process::id()))
+}
+
+fn docs_client(docs: &std::path::Path) -> Result<Client, Box<dyn Error>> {
+    let options = skeleton_server::ServerOptions::new(config(Realm::HostedWeb, &[])?);
+    Ok(Client::tracked(crate::web::build_with_docs(
+        options, docs,
+    )?)?)
+}
+
+#[test]
+fn the_documentation_site_is_served_at_docs() -> TestResult {
+    let docs = scratch_docs("built");
+    std::fs::create_dir_all(docs.join("developer-guide"))?;
+    std::fs::write(docs.join("index.html"), "<h1>LocalChat docs</h1>")?;
+    std::fs::write(docs.join("developer-guide/index.html"), "<h1>Guide</h1>")?;
+    let client = docs_client(&docs)?;
+
+    let index = client.get("/docs/").dispatch();
+    assert_eq!(index.status(), Status::Ok);
+    assert_eq!(
+        index.into_string().as_deref(),
+        Some("<h1>LocalChat docs</h1>")
+    );
+    // `/docs` reaches the file server, not the icon route, and is
+    // normalized to the directory URL.
+    let bare = client.get("/docs").dispatch();
+    assert_eq!(bare.status(), Status::PermanentRedirect);
+    assert_eq!(bare.headers().get_one("Location"), Some("/docs/"));
+    let guide = client.get("/docs/developer-guide/").dispatch();
+    assert_eq!(guide.into_string().as_deref(), Some("<h1>Guide</h1>"));
+    assert_eq!(
+        client.get("/docs/missing.html").dispatch().status(),
+        Status::NotFound
+    );
+    // The live application is unchanged and does not link the docs.
+    assert!(!page(&client)?.contains("/docs"));
+    assert_eq!(client.get("/style.css").dispatch().status(), Status::Ok);
+
+    std::fs::remove_dir_all(&docs)?;
+    Ok(())
+}
+
+#[test]
+fn unbuilt_documentation_answers_not_found_without_failing_startup() -> TestResult {
+    let docs = scratch_docs("absent");
+    assert!(!docs.exists());
+    let client = docs_client(&docs)?;
+    for path in ["/docs", "/docs/", "/docs/index.html"] {
+        assert_eq!(
+            client.get(path).dispatch().status(),
+            Status::NotFound,
+            "{path}"
+        );
+    }
+    assert_eq!(client.get("/").dispatch().status(), Status::Ok);
+    Ok(())
+}
