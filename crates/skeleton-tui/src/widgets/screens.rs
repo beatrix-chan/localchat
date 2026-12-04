@@ -2,7 +2,7 @@
 
 use crate::editor::TextEditor;
 use crate::events::realm_label;
-use crate::features::{Feature, FeatureStatus};
+use crate::features::{DiscoveryState, Feature, FeatureStatus};
 use crate::join::{JoinField, JoinForm};
 use crate::model::{Branding, TuiModel, Waiting};
 use crate::onboarding::{NameScreen, NameScreenMode};
@@ -252,6 +252,78 @@ impl Widget for HomeView<'_> {
                 theme.muted,
             ),
         ];
+        Paragraph::new(Text::from(lines))
+            .wrap(Wrap { trim: false })
+            .render(inner, buffer);
+    }
+}
+
+/// The Nearby sessions screen: the on/off status and the results list.
+pub struct NearbyView<'a> {
+    model: &'a TuiModel,
+}
+
+impl<'a> NearbyView<'a> {
+    /// Creates the screen.
+    #[must_use]
+    pub const fn new(model: &'a TuiModel) -> Self {
+        Self { model }
+    }
+
+    fn result_lines(&self, theme: &Theme) -> Vec<Line<'static>> {
+        let model = self.model;
+        let nearby = model.nearby();
+        if model.discovery() == DiscoveryState::Off {
+            return vec![Line::styled(
+                "Press O to turn on Nearby sessions. While it is on, this device lists nearby sessions and advertises a session you host.",
+                theme.muted,
+            )];
+        }
+        if nearby.is_empty() {
+            return vec![Line::styled(
+                "No nearby sessions found. Press R to refresh.",
+                theme.muted,
+            )];
+        }
+        nearby
+            .sessions()
+            .iter()
+            .enumerate()
+            .map(|(index, session)| {
+                let selected = index == nearby.selected_index();
+                let style = if selected { theme.selected } else { theme.text };
+                let marker = if selected { "> " } else { "  " };
+                Line::from(vec![
+                    Span::styled(format!("{marker}{}", session.label()), style),
+                    Span::styled(format!("  {}", session.host()), theme.muted),
+                ])
+            })
+            .collect()
+    }
+}
+
+impl Widget for NearbyView<'_> {
+    fn render(self, area: Rect, buffer: &mut Buffer) {
+        let theme = &self.model.config().theme;
+        let block = super::pane(" Nearby sessions ", true, theme);
+        let inner = block.inner(area);
+        block.render(area, buffer);
+        let status_style = match self.model.discovery() {
+            DiscoveryState::On => theme.accent,
+            DiscoveryState::Off => theme.warning,
+        };
+        let mut lines = vec![
+            Line::from(vec![
+                Span::styled("Nearby sessions: ", theme.title),
+                Span::styled(self.model.discovery().label(), status_style),
+            ]),
+            Line::styled(
+                "Lists local network sessions on your current network only. Hosted web sessions are never listed. The host approves every join.",
+                theme.muted,
+            ),
+            Line::default(),
+        ];
+        lines.extend(self.result_lines(theme));
         Paragraph::new(Text::from(lines))
             .wrap(Wrap { trim: false })
             .render(inner, buffer);

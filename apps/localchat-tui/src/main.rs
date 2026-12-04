@@ -11,6 +11,7 @@ mod cli;
 mod endpoint;
 mod host;
 mod link;
+mod nearby;
 mod net;
 mod storage;
 mod terminal;
@@ -70,6 +71,9 @@ fn start(cli: &Cli) -> Result<(), StartupError> {
         initial,
         names,
         intent: cli.intent(),
+        // No concrete LAN discovery protocol is approved yet, so Nearby
+        // sessions stays unavailable in the binary.
+        nearby: None,
     };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

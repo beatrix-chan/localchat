@@ -16,6 +16,7 @@ use crate::game::GameView;
 use crate::help::HelpContext;
 use crate::join::{HostAddress, JoinForm};
 use crate::layout::LayoutPolicy;
+use crate::nearby::NearbyList;
 use crate::onboarding::NameScreen;
 use crate::roster::RosterKey;
 use crate::session::SessionView;
@@ -142,6 +143,8 @@ pub enum Screen {
     Home,
     /// The Join session form.
     Join(JoinForm),
+    /// The Nearby sessions list.
+    Nearby,
     /// Waiting for a session.
     Waiting(Waiting),
     /// The session view.
@@ -215,6 +218,7 @@ pub struct TuiModel {
     pub(crate) help: Option<HelpState>,
     pub(crate) connection: ConnectionState,
     pub(crate) discovery: DiscoveryState,
+    pub(crate) nearby: NearbyList,
     pub(crate) session: Option<SessionView>,
     pub(crate) chat: ChatLog,
     pub(crate) viewport: ChatViewport,
@@ -244,6 +248,7 @@ impl TuiModel {
             help: None,
             connection: ConnectionState::Offline,
             discovery: DiscoveryState::Off,
+            nearby: NearbyList::default(),
             session: None,
             chat,
             viewport: ChatViewport::Following,
@@ -297,6 +302,12 @@ impl TuiModel {
     #[must_use]
     pub const fn discovery(&self) -> DiscoveryState {
         self.discovery
+    }
+
+    /// Returns the Nearby sessions results.
+    #[must_use]
+    pub const fn nearby(&self) -> &NearbyList {
+        &self.nearby
     }
 
     /// Returns the session view while in a session.
@@ -419,7 +430,7 @@ impl TuiModel {
             Screen::Onboarding(name) => name.editor().is_some(),
             Screen::Join(_) => true,
             Screen::Session => self.modal.is_none() && self.focus == Focus::Input,
-            Screen::Home | Screen::Waiting(_) => false,
+            Screen::Home | Screen::Nearby | Screen::Waiting(_) => false,
         }
     }
 
@@ -430,7 +441,7 @@ impl TuiModel {
             Screen::Onboarding(name) => name.editor().is_none_or(TextEditor::is_empty),
             Screen::Join(form) => form.host().is_empty() && form.pin().is_empty(),
             Screen::Session => self.input.is_empty(),
-            Screen::Home | Screen::Waiting(_) => true,
+            Screen::Home | Screen::Nearby | Screen::Waiting(_) => true,
         }
     }
 }

@@ -6,8 +6,8 @@ use crate::model::{Focus, Modal, Screen, TuiModel};
 use crate::widgets::dialog::{DIALOG_HEIGHT, DIALOG_WIDTH};
 use crate::widgets::{
     ActionBar, ChatPane, ConfirmDialog, GamePanel, HelpOverlay, HomeView, JoinFormView,
-    MessageInput, NameScreenView, ParticipantList, SessionHeader, StatusLine, TooSmallView,
-    WaitingView,
+    MessageInput, NameScreenView, NearbyView, ParticipantList, SessionHeader, StatusLine,
+    TooSmallView, WaitingView,
 };
 use ratatui::layout::Rect;
 use ratatui::Frame;
@@ -48,7 +48,7 @@ pub fn render(frame: &mut Frame<'_>, model: &TuiModel) {
 
 fn status_dismissible(model: &TuiModel) -> bool {
     match model.screen() {
-        Screen::Home => true,
+        Screen::Home | Screen::Nearby => true,
         Screen::Onboarding(screen) => screen.editor().is_none(),
         Screen::Session => model.modal().is_none() && model.focus() == Focus::Input,
         _ => false,
@@ -85,6 +85,7 @@ fn render_screen(frame: &mut Frame<'_>, area: Rect, model: &TuiModel) {
             }
         }
         Screen::Home => frame.render_widget(HomeView::new(model), layout.body),
+        Screen::Nearby => frame.render_widget(NearbyView::new(model), layout.body),
         Screen::Join(form) => {
             let view = JoinFormView::new(form, &config.theme);
             let cursor = view.cursor_position(layout.body).filter(|_| typing);

@@ -12,6 +12,7 @@ use crate::game::BOARD_CELLS;
 use crate::help::help_sections;
 use crate::join::JoinForm;
 use crate::model::{Confirmation, Focus, HelpState, Modal, Screen, TuiModel, Waiting};
+use crate::nearby::NearbySession;
 use crate::onboarding::{NameOrigin, NameScreen};
 use crate::roster::{RosterEntry, RosterKey};
 use crate::status::StatusMessage;
@@ -24,7 +25,7 @@ use skeleton_core::protocol::game::{
 };
 use skeleton_core::protocol::session::{JoinDecision, SessionClose, SessionCommand, SessionLeave};
 use skeleton_core::protocol::ErrorCode;
-use skeleton_core::ClientEvent;
+use skeleton_core::{ClientEvent, Realm};
 
 /// The fewest help lines one page step scrolls.
 const MIN_PAGE_LINES: u16 = 1;
@@ -68,12 +69,30 @@ impl TuiModel {
 
     /// Records whether Nearby sessions is running, in answer to
     /// [`TuiEffect::SetNearbySessions`].
+    ///
+    /// Turning discovery off removes every listed Nearby session.
     pub fn set_discovery(&mut self, state: DiscoveryState) {
         self.discovery = state;
+        if state == DiscoveryState::Off {
+            self.nearby.clear();
+        }
         self.status = Some(StatusMessage::info(format!(
             "Nearby sessions: {}.",
             state.label()
         )));
+    }
+
+    /// Replaces the Nearby sessions list with browse results, in answer to
+    /// [`TuiEffect::RefreshNearbySessions`].
+    ///
+    /// Results are ignored while discovery is off, and results that are not
+    /// local network sessions are discarded.
+    pub fn set_nearby_sessions(&mut self, sessions: Vec<NearbySession>) {
+        if self.discovery == DiscoveryState::Off || self.config.realm != Realm::LocalNetwork {
+            self.nearby.clear();
+            return;
+        }
+        self.nearby.replace(sessions);
     }
 
     /// Shows an application-level status, such as a failure to start the
@@ -119,7 +138,9 @@ impl TuiModel {
                     self.screen = Screen::Join(JoinForm::new());
                 }
             }
-            TuiAction::NearbySessions => self.nearby_sessions(&mut effects),
+            TuiAction::NearbySessions => self.open_nearby(&mut effects),
+            TuiAction::ToggleNearbySessions => self.toggle_nearby(&mut effects),
+            TuiAction::RefreshNearbySessions => self.refresh_nearby(&mut effects),
             TuiAction::ScrollChat(scroll) => self.viewport.scroll(&self.chat, scroll),
             TuiAction::ShowParticipants => self.show_participants(),
             TuiAction::SelectPrevious => self.select(-1),
@@ -153,7 +174,7 @@ impl TuiModel {
             Screen::Onboarding(screen) => screen.editor_mut(),
             Screen::Join(form) => Some(form.focused_editor_mut()),
             Screen::Session => Some(&mut self.input),
-            Screen::Home | Screen::Waiting(_) => None,
+            Screen::Home | Screen::Nearby | Screen::Waiting(_) => None,
         }
     }
 
@@ -214,7 +235,7 @@ impl TuiModel {
         }
         match &mut self.screen {
             Screen::Onboarding(screen) => screen.cancel_editing(),
-            Screen::Join(_) => self.screen = Screen::Home,
+            Screen::Join(_) | Screen::Nearby => self.screen = Screen::Home,
             Screen::Waiting(waiting) => {
                 self.screen = match waiting {
                     Waiting::Creating => Screen::Home,
@@ -278,6 +299,7 @@ impl TuiModel {
                 Focus::Game => self.place_mark(effects),
                 Focus::Participants => {}
             },
+            Screen::Nearby => self.join_nearby(),
             Screen::Home | Screen::Waiting(_) => {}
         }
     }
@@ -347,12 +369,59 @@ impl TuiModel {
         }
     }
 
-    fn nearby_sessions(&mut self, effects: &mut Vec<TuiEffect>) {
+    /// Opens the Nearby sessions screen from the start screen. Discovery
+    /// stays as it is; only the on/off shortcut turns it on.
+    fn open_nearby(&mut self, effects: &mut Vec<TuiEffect>) {
+        if self.screen != Screen::Home || self.unavailable(Feature::NearbySessions) {
+            return;
+        }
+        self.screen = Screen::Nearby;
+        match self.discovery {
+            DiscoveryState::On => {
+                self.status = None;
+                effects.push(TuiEffect::RefreshNearbySessions);
+            }
+            DiscoveryState::Off => {
+                self.status = Some(StatusMessage::info(
+                    "Nearby sessions is off. Press O to turn it on.",
+                ));
+            }
+        }
+    }
+
+    fn toggle_nearby(&mut self, effects: &mut Vec<TuiEffect>) {
         if self.unavailable(Feature::NearbySessions) {
             return;
         }
         effects.push(TuiEffect::SetNearbySessions(
             self.discovery == DiscoveryState::Off,
+        ));
+    }
+
+    fn refresh_nearby(&mut self, effects: &mut Vec<TuiEffect>) {
+        if self.screen != Screen::Nearby || self.unavailable(Feature::NearbySessions) {
+            return;
+        }
+        match self.discovery {
+            DiscoveryState::On => effects.push(TuiEffect::RefreshNearbySessions),
+            DiscoveryState::Off => {
+                self.status = Some(StatusMessage::info(
+                    "Nearby sessions is off. Press O to turn it on.",
+                ));
+            }
+        }
+    }
+
+    /// Opens the Join session form for the selected Nearby session. The user
+    /// still enters the PIN, and the host still approves the request.
+    fn join_nearby(&mut self) {
+        let Some(host) = self.nearby.selected().map(|session| session.host().clone()) else {
+            self.status = Some(StatusMessage::info("Select a nearby session first."));
+            return;
+        };
+        self.screen = Screen::Join(JoinForm::with_host(&host));
+        self.status = Some(StatusMessage::info(
+            "Enter the PIN from the host. The host approves your request.",
         ));
     }
 
@@ -409,6 +478,10 @@ impl TuiModel {
     }
 
     fn select(&mut self, step: isize) {
+        if self.screen == Screen::Nearby {
+            self.nearby.step(step);
+            return;
+        }
         let Some(session) = &self.session else {
             return;
         };

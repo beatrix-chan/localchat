@@ -915,3 +915,112 @@ fn cell_numbers_send_moves_and_concluded_games_allow_a_new_invitation() -> TestR
     ));
     Ok(())
 }
+
+fn nearby(host: &str, realm: Realm) -> Result<crate::NearbySession, Box<dyn std::error::Error>> {
+    Ok(crate::NearbySession::new(
+        name("calm-fox-07")?,
+        crate::HostAddress::parse(host)?,
+        realm,
+    ))
+}
+
+#[test]
+fn nearby_sessions_needs_explicit_activation_and_shows_its_status() -> TestResult {
+    let mut model = model_with(all_available())?;
+    model.handle_key(key(KeyCode::Enter));
+    assert_eq!(model.discovery(), DiscoveryState::Off);
+
+    // Opening the screen does not turn discovery on or browse.
+    let effects = model.handle_key(key(KeyCode::Char('n')));
+    assert!(effects.is_empty());
+    assert_eq!(model.screen(), &Screen::Nearby);
+    assert_eq!(model.discovery(), DiscoveryState::Off);
+    assert!(model.handle_key(key(KeyCode::Char('r'))).is_empty());
+    let screen = draw(&mut model, 100, 30)?;
+    assert!(screen.contains("Nearby sessions: off"), "{screen}");
+
+    // Results that arrive while off are ignored.
+    model.set_nearby_sessions(vec![nearby("192.168.1.20:8787", Realm::LocalNetwork)?]);
+    assert!(model.nearby().is_empty());
+
+    let effects = model.handle_key(key(KeyCode::Char('o')));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::SetNearbySessions(true)]
+    ));
+    model.set_discovery(DiscoveryState::On);
+    let screen = draw(&mut model, 100, 30)?;
+    assert!(screen.contains("Nearby sessions: on"), "{screen}");
+    assert!(matches!(
+        model.handle_key(key(KeyCode::Char('r'))).as_slice(),
+        [TuiEffect::RefreshNearbySessions]
+    ));
+
+    // Turning it off clears the list.
+    model.set_nearby_sessions(vec![nearby("192.168.1.20:8787", Realm::LocalNetwork)?]);
+    assert_eq!(model.nearby().len(), 1);
+    assert!(matches!(
+        model.handle_key(key(KeyCode::Char('o'))).as_slice(),
+        [TuiEffect::SetNearbySessions(false)]
+    ));
+    model.set_discovery(DiscoveryState::Off);
+    assert!(model.nearby().is_empty());
+    model.handle_key(key(KeyCode::Esc));
+    assert_eq!(model.screen(), &Screen::Home);
+    Ok(())
+}
+
+#[test]
+fn selecting_a_nearby_session_opens_the_pin_form_without_joining() -> TestResult {
+    let mut model = model_with(all_available())?;
+    model.handle_key(key(KeyCode::Enter));
+    model.handle_key(key(KeyCode::Char('n')));
+    model.set_discovery(DiscoveryState::On);
+    model.set_nearby_sessions(vec![
+        nearby("192.168.1.20:8787", Realm::LocalNetwork)?,
+        nearby("192.168.1.30:8787", Realm::HostedWeb)?,
+        nearby("192.168.1.40:8787", Realm::LocalNetwork)?,
+    ]);
+    // The hosted web result is discarded.
+    assert_eq!(model.nearby().len(), 2);
+    let screen = draw(&mut model, 100, 30)?;
+    assert!(screen.contains("192.168.1.40:8787"), "{screen}");
+    assert!(!screen.contains("192.168.1.30:8787"), "{screen}");
+
+    model.handle_key(key(KeyCode::Down));
+    let effects = model.handle_key(key(KeyCode::Enter));
+    assert!(effects.is_empty(), "selection alone never joins");
+    match model.screen() {
+        Screen::Join(form) => {
+            assert_eq!(form.host().text(), "192.168.1.40:8787");
+            assert_eq!(form.focus(), crate::join::JoinField::Pin);
+        }
+        other => return Err(format!("unexpected screen {other:?}").into()),
+    }
+
+    // The join goes through the normal PIN and host-approval flow.
+    type_text(&mut model, PIN);
+    let effects = model.handle_key(key(KeyCode::Enter));
+    assert!(matches!(
+        effects.as_slice(),
+        [TuiEffect::JoinSession { host, .. }] if host.as_str() == "192.168.1.40:8787"
+    ));
+    assert!(matches!(
+        model.screen(),
+        Screen::Waiting(Waiting::Joining(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn nearby_sessions_stays_closed_while_planned() -> TestResult {
+    let mut model = model_with(TuiFeatures::PLANNED)?;
+    model.handle_key(key(KeyCode::Enter));
+    assert!(model.handle_key(key(KeyCode::Char('n'))).is_empty());
+    assert_eq!(model.screen(), &Screen::Home);
+    assert_eq!(
+        model.status().map(|status| status.text()),
+        Some("Nearby sessions is not available in this version.")
+    );
+    Ok(())
+}

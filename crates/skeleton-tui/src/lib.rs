@@ -30,6 +30,7 @@ pub mod join;
 pub mod keymap;
 pub mod layout;
 pub mod model;
+pub mod nearby;
 pub mod onboarding;
 mod reducer;
 mod render;
@@ -57,6 +58,7 @@ pub use layout::LayoutPolicy;
 pub use model::{
     Branding, Confirmation, Focus, Modal, Screen, TimeDisplay, TuiConfig, TuiModel, Waiting,
 };
+pub use nearby::{NearbyList, NearbySession};
 pub use render::{render, MESSAGE_PLACEHOLDER};
 pub use status::{ErrorCategory, StatusLevel, StatusMessage};
 pub use theme::{Symbols, Theme};

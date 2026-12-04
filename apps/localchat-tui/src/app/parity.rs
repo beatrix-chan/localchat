@@ -110,6 +110,7 @@ fn fresh_app() -> Result<App, Box<dyn Error>> {
         initial,
         names: None,
         intent: None,
+        nearby: None,
     };
     // The receiver is dropped: no case opens a connection.
     let (events, _net) = mpsc::unbounded_channel();

@@ -26,12 +26,12 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-type TestResult = Result<(), Box<dyn Error>>;
+pub(super) type TestResult = Result<(), Box<dyn Error>>;
 
 /// The longest a test waits for the server.
 const PATIENCE: Duration = Duration::from_secs(20);
 
-fn settings(
+pub(super) fn settings(
     intent: Option<StartupIntent>,
     names: Option<NameStore>,
 ) -> Result<AppSettings, Box<dyn Error>> {
@@ -47,35 +47,36 @@ fn settings(
         initial,
         names,
         intent,
+        nearby: None,
     })
 }
 
-fn start(settings: AppSettings) -> (App, mpsc::UnboundedReceiver<NetMessage>) {
+pub(super) fn start(settings: AppSettings) -> (App, mpsc::UnboundedReceiver<NetMessage>) {
     let (events, net) = mpsc::unbounded_channel();
     let mut app = App::new(settings, events);
     app.resize(100, 30);
     (app, net)
 }
 
-fn key(code: KeyCode) -> Event {
+pub(super) fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
 }
 
-fn ctrl(character: char) -> Event {
+pub(super) fn ctrl(character: char) -> Event {
     Event::Key(KeyEvent::new(
         KeyCode::Char(character),
         KeyModifiers::CONTROL,
     ))
 }
 
-async fn type_text(app: &mut App, text: &str) {
+pub(super) async fn type_text(app: &mut App, text: &str) {
     for character in text.chars() {
         app.handle_terminal(key(KeyCode::Char(character))).await;
     }
 }
 
 /// Delivers connection reports and due reconnection attempts until `done`.
-async fn pump(
+pub(super) async fn pump(
     app: &mut App,
     net: &mut mpsc::UnboundedReceiver<NetMessage>,
     done: impl Fn(&App) -> bool,
@@ -92,7 +93,7 @@ async fn pump(
     Ok(())
 }
 
-fn in_session(app: &App) -> bool {
+pub(super) fn in_session(app: &App) -> bool {
     app.model().screen() == &Screen::Session
 }
 
