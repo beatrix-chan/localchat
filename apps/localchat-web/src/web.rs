@@ -76,8 +76,8 @@ pub fn build_with_docs(options: ServerOptions, docs: &Path) -> Result<Rocket<Bui
 /// Where the Documentation Site is served.
 pub const DOCS_PATH: &str = "/docs";
 
-/// Zola's output directory: `zola build --root docs --output-dir
-/// apps/localchat-web/public/docs`.
+/// Zola's output directory, built from `docs/` with `zola build --output-dir
+/// ../apps/localchat-web/public/docs --force`.
 pub const DOCS_ROOT: &str = rocket::fs::relative!("public/docs");
 
 /// Rank of the docs routes. It sits below the icon route's default rank

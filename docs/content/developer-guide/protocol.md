@@ -41,10 +41,11 @@ Which direction each event travels, and its exact payload fields, are defined in
 
 ```sh
 LOCALCHAT_BLESS_DOCS=1 cargo test -p skeleton-core event_catalog
-zola --root docs build --output-dir "$PWD/apps/localchat-web/public/docs" --force
+cd docs
+zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
-Use an absolute `--output-dir`; with a relative path the theme's stylesheet lookup fails. On PowerShell, set `$env:LOCALCHAT_BLESS_DOCS='1'` before the test and use `"$PWD\apps\localchat-web\public\docs"`.
+On PowerShell, set `$env:LOCALCHAT_BLESS_DOCS='1'` before the test.
 
 ## Error codes
 

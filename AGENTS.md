@@ -259,10 +259,10 @@ cargo run -p localchat-web
 cargo build --release --workspace
 
 # Serve documentation locally
-zola serve --root docs
+cd docs && zola serve
 
-# Build documentation site
-zola build --root docs
+# Build documentation site (run from docs/, where zola.toml lives)
+cd docs && zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
 If commands are not yet configured, create them rather than inventing incompatible alternatives.

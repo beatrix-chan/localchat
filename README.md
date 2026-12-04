@@ -107,10 +107,11 @@ Run the apps as shown in [Usage](#usage).
 Documentation source is in [docs/](docs/). Build it with [Zola]:
 
 ```sh
-zola build --root docs --output-dir <some-folder>
+cd docs
+zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
-`render.yaml` does not exist yet *(planned)*. The planned build command writes into `apps/localchat-web/public/docs`.
+LocalChat Web serves the build output at `/docs/`. `render.yaml` runs the same build for the Public Demo.
 
 ## Legal
 

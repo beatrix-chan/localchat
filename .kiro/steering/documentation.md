@@ -56,7 +56,7 @@ docs/
 Build the site into the LocalChat Web static-assets directory:
 
 ```bash
-zola build --root docs --output-dir apps/localchat-web/public/docs
+cd docs && zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
 Serve the generated output through Rocket:
@@ -87,7 +87,7 @@ base_url = "https://localchat-web.onrender.com/docs/"
 For local development, use:
 
 ```bash
-zola serve --root docs --base-url http://127.0.0.1:8787/docs/
+cd docs && zola serve --base-url http://127.0.0.1:8787/docs/
 ```
 
 ### User manual
