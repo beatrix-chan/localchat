@@ -481,7 +481,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify Zola output path, `/docs` serving, event-catalog coverage, runnable command inventory, feature availability status, and declaration consistency.
     - _Requirements: 4.11, 16.6, 16.7, 16.8, 16.9, 16.10, 16.11, 16.12_
 
-- [ ] 19. Checkpoint - Verify local-first release readiness
+- [x] 19. Checkpoint - Verify local-first release readiness
   - Ensure formatting, clippy, workspace tests, deterministic product suites, documentation checks, and the selected capability suites pass before Render configuration work, ask the user if questions arise.
 
 - [ ] 20. Add gated Render Public Demo configuration
