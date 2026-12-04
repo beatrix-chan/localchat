@@ -751,6 +751,7 @@ fn built_in_limits_cover_every_numeric_key_and_hosted_values_are_stricter() {
         keys::BIND_ADDR,
         keys::PUBLIC_URL,
         keys::ALLOWED_HOSTS,
+        keys::TRUSTED_PROXY_HOPS,
         keys::DISCOVERY_ENABLED,
         keys::PUBLIC_SESSIONS_ENABLED,
         keys::FILE_TRANSFER_ENABLED,
@@ -777,4 +778,32 @@ fn built_in_limits_cover_every_numeric_key_and_hosted_values_are_stricter() {
             assert!(hosted <= local, "{key}");
         }
     }
+}
+
+#[test]
+fn trusted_proxy_hops_default_off_and_accept_one_through_four() -> TestResult {
+    let key = keys::TRUSTED_PROXY_HOPS;
+    assert_eq!(hosted(&[])?.trusted_proxy_hops(), 0);
+    assert_eq!(hosted(&[(key, "0")])?.trusted_proxy_hops(), 0);
+    for hops in 1..=4u8 {
+        let value = hops.to_string();
+        assert_eq!(hosted(&[(key, &value)])?.trusted_proxy_hops(), hops);
+    }
+    for value in ["5", "255", "256", "-1", "1.5", "true", "", " 1"] {
+        assert_rejects(hosted(&[(key, value)]), key);
+    }
+    Ok(())
+}
+
+#[test]
+fn trusted_proxy_hops_are_rejected_in_local_mode() -> TestResult {
+    let key = keys::TRUSTED_PROXY_HOPS;
+    for realm in [Realm::LocalNetwork, Realm::HostedWeb] {
+        assert_eq!(load(realm, &[])?.trusted_proxy_hops(), 0);
+        assert_eq!(load(realm, &[(key, "0")])?.trusted_proxy_hops(), 0);
+        for value in ["1", "4"] {
+            assert_rejects(load(realm, &[(key, value)]), key);
+        }
+    }
+    Ok(())
 }

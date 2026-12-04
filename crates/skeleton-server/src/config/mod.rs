@@ -23,6 +23,7 @@
 //! | `LOCALCHAT_BIND_ADDR` | `127.0.0.1` when absent; any IP address | `0.0.0.0` only |
 //! | `LOCALCHAT_PUBLIC_URL` | Optional `http` or `https` URL | Required `https` URL |
 //! | `LOCALCHAT_ALLOWED_HOSTS` | Optional comma-separated host names | Unset or blank only |
+//! | `LOCALCHAT_TRUSTED_PROXY_HOPS` | Unset or `0` only | `0` (off) when absent; `1` through `4` |
 //! | `LOCALCHAT_DISCOVERY_ENABLED` | `false` when absent; `true` only for local network sessions | `false` only |
 //! | `LOCALCHAT_PUBLIC_SESSIONS_ENABLED` | `false` when absent; `true` only for hosted web sessions | `false` when absent |
 //! | `LOCALCHAT_FILE_TRANSFER_ENABLED` | `false` when absent | `false` when absent |
@@ -135,6 +136,9 @@ const PUBLIC_SESSIONS_SCOPE: &str = "false or unset for local network sessions";
 const TRANSFER_DIR_FORM: &str = "an absolute directory path without .. components";
 const TRANSFER_DIR_REQUIRED: &str =
     "an absolute directory path when LOCALCHAT_FILE_TRANSFER_ENABLED is true";
+const TRUSTED_PROXY_HOPS_RANGE: &str = "an integer from 0 through 4";
+const TRUSTED_PROXY_HOPS_SCOPE: &str = "0 or unset in local mode";
+const MAX_TRUSTED_PROXY_HOPS: u8 = 4;
 const UTF8: &str = "valid UTF-8 text";
 
 /// The deployment mode selected by `LOCALCHAT_ENV`.
@@ -192,6 +196,7 @@ pub struct ValidatedConfig {
     bind: SocketAddr,
     public_url: Option<PublicUrl>,
     allowed_hosts: AllowedHostNames,
+    trusted_proxy_hops: u8,
     capabilities: CapabilitySet,
     limits: SecurityLimits,
     paths: PathConfig,
@@ -235,6 +240,7 @@ impl ValidatedConfig {
         let bind = listener(&fields)?;
         let public_url = public_url(&fields)?;
         let allowed_hosts = AllowedHostNames::parse(fields.get(keys::ALLOWED_HOSTS), mode)?;
+        let trusted_proxy_hops = trusted_proxy_hops(&fields)?;
         let capabilities = capabilities(&fields, realm)?;
         let paths = paths(&fields, capabilities)?;
         let limits = SecurityLimits::validate(&fields)?;
@@ -244,6 +250,7 @@ impl ValidatedConfig {
             bind,
             public_url,
             allowed_hosts,
+            trusted_proxy_hops,
             capabilities,
             limits,
             paths,
@@ -288,6 +295,14 @@ impl ValidatedConfig {
     #[must_use]
     pub const fn allowed_hosts(&self) -> &AllowedHostNames {
         &self.allowed_hosts
+    }
+
+    /// Returns the trusted proxy hop count `N`. When nonzero, the client IP
+    /// is the `N`th `X-Forwarded-For` entry counted from the right rather
+    /// than the socket peer. Always `0` (off) in local mode.
+    #[must_use]
+    pub const fn trusted_proxy_hops(&self) -> u8 {
+        self.trusted_proxy_hops
     }
 
     /// Returns the optional capabilities this server enables.
@@ -345,6 +360,22 @@ fn public_url(fields: &Fields<'_>) -> Result<Option<PublicUrl>, ConfigurationErr
         return Err(invalid(keys::PUBLIC_URL, HOSTED_URL));
     }
     Ok(Some(url))
+}
+
+fn trusted_proxy_hops(fields: &Fields<'_>) -> Result<u8, ConfigurationError> {
+    let field = keys::TRUSTED_PROXY_HOPS;
+    let hops = match fields.get(field) {
+        None => 0,
+        Some(value) => value
+            .parse::<u8>()
+            .ok()
+            .filter(|hops| *hops <= MAX_TRUSTED_PROXY_HOPS)
+            .ok_or(invalid(field, TRUSTED_PROXY_HOPS_RANGE))?,
+    };
+    if hops > 0 && fields.mode() == DeploymentMode::Local {
+        return Err(invalid(field, TRUSTED_PROXY_HOPS_SCOPE));
+    }
+    Ok(hops)
 }
 
 fn capabilities(fields: &Fields<'_>, realm: Realm) -> Result<CapabilitySet, ConfigurationError> {

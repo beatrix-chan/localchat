@@ -470,6 +470,8 @@ Hosted mode derives the listener port from `PORT`, binds `0.0.0.0`, disables dis
 
 `LOCALCHAT_ALLOWED_HOSTS` is optional in local mode. A value that is absent, empty, or only whitespace yields an empty name list; IP literals and `localhost` remain allowed regardless. Otherwise the loader splits the value at commas, trims surrounding whitespace from each entry, lowercases it, and validates it as a DNS host name: one or more dot-separated labels of ASCII letters, digits, and hyphens, no label starting or ending with a hyphen, each label at most 63 bytes, and the whole name at most 253 bytes. Entries that are empty, contain a port, scheme, path, or wildcard, end with a dot, or parse as an IP address literal are malformed. More than 32 entries is an error. Duplicates after lowercasing are harmless and may be collapsed. Every failure is a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS` that does not echo the value or the offending entry. In hosted mode a value with any non-whitespace character fails with a field-specific error naming `LOCALCHAT_ALLOWED_HOSTS`, because hosted upgrades are authorized only by Public_Origin. `LOCALCHAT_PUBLIC_URL` is never a browser request base: browser URLs are derived from `window.location.origin` in every mode. The future `render.yaml` created by task 20 must set `LOCALCHAT_PUBLIC_URL`, because hosted mode does not start without it.
 
+`LOCALCHAT_TRUSTED_PROXY_HOPS` selects the client IP used to key requester-scoped rate limits (WebSocket connections, session creation, PIN attempts, and joins). Unset or `0` is off: the server uses the socket peer address and ignores `X-Forwarded-For` and other forwarding headers. In hosted mode a value N from 1 through 4, the number of proxies Render adds, makes the server join all `X-Forwarded-For` values into one comma-separated list in request order and use the Nth entry counted from the right; entries to its left are client-supplied and never read. If there are fewer than N entries, or the Nth entry is not a valid IP address, the socket peer address is used. A non-integer or a value above 4, and any value above 0 in local mode, fails loading with an error naming the key. `render.yaml` leaves the key unset until N has been confirmed by logging `X-Forwarded-For` on a non-production Render service.
+
 #### Expiration and shutdown supervisor
 
 One supervisor owns session expiry, grace-period expiry, game timeout, transfer expiry, stale rate-limit cleanup, and graceful shutdown orchestration. Tests drive it with a fake clock rather than wall-clock sleeps.
@@ -616,6 +618,7 @@ pub struct ValidatedConfig {
     pub public_url: Option<Url>,          // always Some in hosted mode
     pub public_origin: Option<PublicOrigin>, // derived from public_url
     pub allowed_hosts: AllowedHostNames,  // from LOCALCHAT_ALLOWED_HOSTS; lowercase, <= 32; always empty in hosted mode
+    pub trusted_proxy_hops: u8,           // from LOCALCHAT_TRUSTED_PROXY_HOPS; 0 (off) through 4; always 0 in local mode
     pub capabilities: CapabilitySet,
     pub limits: SecurityLimits,
     pub durations: DurationLimits,
