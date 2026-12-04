@@ -504,7 +504,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify that the hop count defaults to off, accepts `0` through `4`, and rejects `5`, non-integers, and any value above 0 in local mode with an error naming the key.
     - _Requirements: 14.1, 14.3, 14.4, 14.12, 14.13, 14.17, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17, 19.14_
 
-- [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
+- [x] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

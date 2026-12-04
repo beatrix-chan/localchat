@@ -3,12 +3,12 @@ title = "Third-Party Licenses Inventory"
 weight = 5
 +++
 
-*Last Updated: 3rd December 2026*
+*Last Updated: 4th December 2026*
 
 This inventory is generated from the exact `Cargo.lock` at commit
-`a19d2f090de2a4b2815e1b5053bd667e02034707` on branch `task-10/checkpoint`.
+`284bbcb426fc530f38a71707e418f27761300276` on branch `task-21/checkpoint`.
 It contains every locked package, including duplicate versions when the lockfile
-contains them. The registry graph has 230 packages, including six first-party
+contains them. The registry graph has 234 packages, including six first-party
 workspace packages.
 
 ## Method and scope
@@ -87,6 +87,7 @@ file with project distributions.
 | `fastrand` | `2.5.0` | Transitive registry dependency | `Apache-2.0 OR MIT` | [crates.io](https://crates.io/crates/fastrand/2.5.0); [repository](https://github.com/smol-rs/fastrand) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `figment` | `0.10.19` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/figment/0.10.19); [repository](https://github.com/SergioBenitez/Figment) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `find-msvc-tools` | `0.1.16` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/find-msvc-tools/0.1.16); [repository](https://github.com/rust-lang/cc-rs) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
+| `flume` | `0.12.0` | Transitive registry dependency | `Apache-2.0/MIT` | [crates.io](https://crates.io/crates/flume/0.12.0); [repository](https://github.com/zesterer/flume) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `fnv` | `1.0.7` | Transitive registry dependency | `Apache-2.0 / MIT` | [crates.io](https://crates.io/crates/fnv/1.0.7); [repository](https://github.com/servo/rust-fnv) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `foldhash` | `0.2.0` | Transitive registry dependency | `Zlib` | [crates.io](https://crates.io/crates/foldhash/0.2.0); [repository](https://github.com/orlp/foldhash) | Preserve Zlib notice and conditions. |
 | `futures` | `0.3.34` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/futures/0.3.34); [repository](https://github.com/rust-lang/futures-rs) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
@@ -113,6 +114,7 @@ file with project distributions.
 | `hyper` | `1.13.0` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/hyper/1.13.0); [repository](https://github.com/hyperium/hyper) | Preserve MIT notice. |
 | `hyper-util` | `0.1.21` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/hyper-util/0.1.21); [repository](https://github.com/hyperium/hyper-util) | Preserve MIT notice. |
 | `ident_case` | `1.0.1` | Transitive registry dependency | `MIT/Apache-2.0` | [crates.io](https://crates.io/crates/ident_case/1.0.1); [repository](https://github.com/TedDriggs/ident_case) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
+| `if-addrs` | `0.15.0` | Direct registry dependency (normal) | `MIT OR BSD-3-Clause` | [crates.io](https://crates.io/crates/if-addrs/0.15.0); [repository](https://github.com/messense/if-addrs) | Preserve MIT notice; BSD-3-Clause copyright, conditions, and disclaimer. |
 | `indexmap` | `2.14.2` | Transitive registry dependency | `Apache-2.0 OR MIT` | [crates.io](https://crates.io/crates/indexmap/2.14.2); [repository](https://github.com/indexmap-rs/indexmap) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `indoc` | `2.0.8` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/indoc/2.0.8); [repository](https://github.com/dtolnay/indoc) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `inlinable_string` | `0.1.15` | Transitive registry dependency | `Apache-2.0/MIT` | [crates.io](https://crates.io/crates/inlinable_string/0.1.15); [repository](https://github.com/fitzgen/inlinable_string) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
@@ -134,6 +136,7 @@ file with project distributions.
 | `loom` | `0.5.6` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/loom/0.5.6); [repository](https://github.com/tokio-rs/loom) | Preserve MIT notice. |
 | `lru` | `0.18.5` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/lru/0.18.5); [repository](https://github.com/jeromefroe/lru-rs.git) | Preserve MIT notice. |
 | `matchers` | `0.2.0` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/matchers/0.2.0); [repository](https://github.com/hawkw/matchers) | Preserve MIT notice. |
+| `mdns-sd` | `0.22.1` | Direct registry dependency (normal) | `Apache-2.0 OR MIT` | [crates.io](https://crates.io/crates/mdns-sd/0.22.1); [repository](https://github.com/keepsimple1/mdns-sd) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `memchr` | `2.8.3` | Transitive registry dependency | `Unlicense OR MIT` | [crates.io](https://crates.io/crates/memchr/2.8.3); [repository](https://github.com/BurntSushi/memchr) | Preserve MIT notice; Unlicense terms. |
 | `mime` | `0.3.18` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/mime/0.3.18); [repository](https://github.com/hyperium/mime) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `mio` | `1.2.5` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/mio/1.2.5); [repository](https://github.com/tokio-rs/mio) | Preserve MIT notice. |
@@ -203,6 +206,7 @@ file with project distributions.
 | `skeleton-web` | `0.1.0` | First-party workspace member; direct path package | `Apache-2.0` | [LocalChat repository](https://github.com/beatrix-chan/localchat) | Preserve Apache-2.0 notice and NOTICE text, where supplied. |
 | `slab` | `0.4.12` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/slab/0.4.12); [repository](https://github.com/tokio-rs/slab) | Preserve MIT notice. |
 | `smallvec` | `1.16.6` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/smallvec/1.16.6); [repository](https://github.com/smallvec/smallvec) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
+| `socket-pktinfo` | `0.4.3` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/socket-pktinfo/0.4.3); [repository](https://github.com/pixsper/socket-pktinfo) | Preserve MIT notice. |
 | `socket2` | `0.6.5` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/socket2/0.6.5); [repository](https://github.com/rust-lang/socket2) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
 | `spin` | `0.9.9` | Transitive registry dependency | `MIT` | [crates.io](https://crates.io/crates/spin/0.9.9); [repository](https://github.com/mvdnes/spin-rs.git) | Preserve MIT notice. |
 | `stable-pattern` | `0.1.0` | Transitive registry dependency | `MIT OR Apache-2.0` | [crates.io](https://crates.io/crates/stable-pattern/0.1.0); [repository](https://github.com/SergioBenitez/stable-pattern) | Preserve MIT notice; Apache-2.0 notice and NOTICE text, where supplied. |
@@ -296,8 +300,7 @@ theme files named above.
 
 ## Branch scan record
 
-Reviewed the current `task-10/checkpoint` branch at commit `803e337` after
-commits `4f7f125`, `d23a42f`, and `9cec75d`, with base
-`a19d2f090de2a4b2815e1b5053bd667e02034707`. The lockfile contains 230 package
+Reviewed the current `task-21/checkpoint` branch at commit `284bbcb`. The
+lockfile contains 234 package
 rows, including all duplicate versions. The review covers the current legal
 inventory and DevLab theme records. README files are excluded from this change.

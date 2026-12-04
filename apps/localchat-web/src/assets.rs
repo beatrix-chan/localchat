@@ -15,7 +15,9 @@
 use rocket::request::Request;
 use rocket::response::{self, Responder, Response};
 use skeleton_core::identity::{ADJECTIVES, ANIMALS};
-use skeleton_web::{IconLink, IconRel, StylingPath};
+use skeleton_web::{
+    IconLink, IconRel, StylingPath, DAISYUI_CDN_STYLESHEET, TAILWIND_BROWSER_CDN_SCRIPT,
+};
 use std::fmt::Write as _;
 use std::io::Cursor;
 use std::sync::Arc;
@@ -39,8 +41,10 @@ pub const APP_MODULE: &str = include_str!("../static/app.js");
 /// `<adjective>-<animal>-<two-digit-number>` format.
 pub const GENERATED_SUFFIX_VALUES: u8 = 100;
 
-/// The origin of the jsDelivr CDN URLs in
-/// [`StylingPath::head_tags`]. A test checks that every CDN tag uses it.
+/// The origin of the jsDelivr CDN URLs in [`StylingPath::head_tags`].
+/// Tests check that every CDN tag uses it and that the Content Security
+/// Policy never allows the whole origin.
+#[cfg(test)]
 pub const CDN_ORIGIN: &str = "https://cdn.jsdelivr.net";
 
 const CSS: &str = "text/css; charset=utf-8";
@@ -165,18 +169,20 @@ fn push_word_list(module: &mut String, name: &str, words: &[&str]) {
 /// Returns the page's Content Security Policy for `styling`.
 ///
 /// Scripts and styles load only from this origin and, when a CDN styling
-/// path is selected, from jsDelivr. The Tailwind CSS browser runtime writes
+/// path is selected, from the exact pinned jsDelivr file URLs that path
+/// uses. Each CDN tag also carries a Subresource Integrity hash. The Tailwind CSS browser runtime writes
 /// its generated rules into `<style>` elements, so styles also allow inline
 /// rules. Images also allow `data:` URLs, which daisyUI uses for its
 /// noise texture. WebSocket and HTTP requests may reach only this origin.
 #[must_use]
 pub fn content_security_policy(styling: StylingPath) -> String {
-    let cdn = match styling {
-        StylingPath::DaisyUiTailwindCdn | StylingPath::TailwindCdn => CDN_ORIGIN,
-        StylingPath::PlainCss => "",
+    let (script_cdn, style_cdn) = match styling {
+        StylingPath::DaisyUiTailwindCdn => (TAILWIND_BROWSER_CDN_SCRIPT, DAISYUI_CDN_STYLESHEET),
+        StylingPath::TailwindCdn => (TAILWIND_BROWSER_CDN_SCRIPT, ""),
+        StylingPath::PlainCss => ("", ""),
     };
-    let script = format!("'self' {cdn}");
-    let style = format!("'self' 'unsafe-inline' {cdn}");
+    let script = format!("'self' {script_cdn}");
+    let style = format!("'self' 'unsafe-inline' {style_cdn}");
     format!(
         "default-src 'none'; script-src {}; style-src {}; img-src 'self' data:; \
          connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

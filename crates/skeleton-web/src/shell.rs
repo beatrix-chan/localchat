@@ -29,11 +29,25 @@ use std::fmt::Write as _;
 use std::num::NonZeroUsize;
 use thiserror::Error;
 
-/// The daisyUI 5 stylesheet on jsDelivr.
-pub const DAISYUI_CDN_STYLESHEET: &str = "https://cdn.jsdelivr.net/npm/daisyui@5";
+/// The daisyUI 5 stylesheet on jsDelivr, pinned to an exact version and file.
+///
+/// Versioned jsDelivr files do not change, so [`DAISYUI_CDN_INTEGRITY`]
+/// stays valid. To upgrade, change the version and recompute the hash with
+/// `openssl dgst -sha384 -binary <file> | openssl base64 -A`.
+pub const DAISYUI_CDN_STYLESHEET: &str = "https://cdn.jsdelivr.net/npm/daisyui@5.8.3/daisyui.css";
 
-/// The Tailwind CSS 4 browser runtime on jsDelivr.
-pub const TAILWIND_BROWSER_CDN_SCRIPT: &str = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
+/// The Subresource Integrity hash of [`DAISYUI_CDN_STYLESHEET`].
+pub const DAISYUI_CDN_INTEGRITY: &str =
+    "sha384-eKV1g4TuJg6HKh6NpeD4nBYsDSSw7LCI34rU2Cw/GuaGpvg9T3yOBNIWqlTjGdKM";
+
+/// The Tailwind CSS 4 browser runtime on jsDelivr, pinned to an exact
+/// version and file.
+pub const TAILWIND_BROWSER_CDN_SCRIPT: &str =
+    "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js";
+
+/// The Subresource Integrity hash of [`TAILWIND_BROWSER_CDN_SCRIPT`].
+pub const TAILWIND_BROWSER_CDN_INTEGRITY: &str =
+    "sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j";
 
 /// The default number of chat messages the browser keeps on screen.
 pub const DEFAULT_CHAT_DISPLAY_LIMIT: NonZeroUsize = match NonZeroUsize::new(500) {
@@ -70,9 +84,13 @@ impl StylingPath {
     #[must_use]
     pub fn head_tags(self) -> String {
         let daisy = format!(
-            "<link href=\"{DAISYUI_CDN_STYLESHEET}\" rel=\"stylesheet\" type=\"text/css\" />\n"
+            "<link href=\"{DAISYUI_CDN_STYLESHEET}\" rel=\"stylesheet\" type=\"text/css\" \
+             integrity=\"{DAISYUI_CDN_INTEGRITY}\" crossorigin=\"anonymous\" />\n"
         );
-        let tailwind = format!("<script src=\"{TAILWIND_BROWSER_CDN_SCRIPT}\"></script>\n");
+        let tailwind = format!(
+            "<script src=\"{TAILWIND_BROWSER_CDN_SCRIPT}\" \
+             integrity=\"{TAILWIND_BROWSER_CDN_INTEGRITY}\" crossorigin=\"anonymous\"></script>\n"
+        );
         match self {
             Self::DaisyUiTailwindCdn => daisy + &tailwind,
             Self::TailwindCdn => tailwind,

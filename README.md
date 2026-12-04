@@ -7,7 +7,7 @@
   <a href="https://rocket.rs/"><img src="https://img.shields.io/badge/Powered_by_Rocket-D33847?style=for-the-badge&logo=rocket&logoColor=white" alt="Powered by Rocket"></a>
 </div>
 
-> **Status: early development.** The shared foundation is built and tested: `skeleton-core`, `skeleton-server`, `skeleton-tui` and `skeleton-web`, plus both apps (foundation tasks 1-14; the optional property and integration tests are not written). Chat, PIN sessions with host approval, and tic-tac-toe work in both apps. Nearby sessions code exists but is switched off in the binary. File transfer, the documentation build pipeline and Render deployment are not built. Anything not built is marked *(planned)*. The plan lives in [AGENTS.md](AGENTS.md), [.kiro/steering](.kiro/steering) and [.kiro/specs/localchat-foundation](.kiro/specs/localchat-foundation).
+> **Status: early development.** The shared foundation is built and tested: `skeleton-core`, `skeleton-server`, `skeleton-tui` and `skeleton-web`, plus both apps (foundation tasks 1-14; the optional property and integration tests are not written). Chat, PIN sessions with host approval, and tic-tac-toe work in both apps. Nearby sessions (TUI) work when you turn on discovery. The documentation site builds with Zola and is served at `/docs/` by LocalChat Web, and `render.yaml` is the Render Blueprint, but nothing is deployed yet. File transfer is not built. Anything not built is marked *(planned)*. The plan lives in [AGENTS.md](AGENTS.md), [.kiro/steering](.kiro/steering) and [.kiro/specs/localchat-foundation](.kiro/specs/localchat-foundation).
 
 ## What it is
 
@@ -18,14 +18,14 @@ LocalChat lets people create or join temporary chat sessions with a six-digit PI
 - Six-digit PIN sessions with host approval of joins: built in both apps
 - Tic-tac-toe: built in both apps
 - File sharing, only if the receiver accepts: transfer rules and events are defined in `skeleton-core` and disabled by default; no upload or download code *(planned)*
-- Nearby sessions, in the TUI only, and only if you turn it on: discovery code and screen are built, but the binary starts with no discovery adapter, so it is unavailable today *(planned)*
+- Nearby sessions, in the TUI only, off by default: built. Set `LOCALCHAT_DISCOVERY_ENABLED=true` and the TUI finds sessions on your current network over mDNS. It needs a non-loopback IPv4 interface; otherwise the screen says it is not available
 
 ## Two products, two realms
 
 | Product | Where it runs | Session type | State |
 | --- | --- | --- | --- |
 | LocalChat TUI (`apps/localchat-tui`) | Your own device, as a local binary | Local network session | Built: runs the terminal app and an embedded local server |
-| LocalChat Web (`apps/localchat-web`) | Your device for development; Render is *(planned)* | Hosted web session (public demo) | Built: Rocket server serving the browser app |
+| LocalChat Web (`apps/localchat-web`) | Your device for development; the Render public demo is *(planned)*, with `render.yaml` ready | Hosted web session (public demo) | Built: Rocket server serving the browser app and the documentation at `/docs/` |
 
 > Hosted web sessions are separate from local network sessions. This service does not discover, connect to, or relay messages to sessions running on your local network.
 
@@ -40,7 +40,7 @@ One [Rust] workspace with a shared foundation and two apps ([Ratatui] and [Rocke
 **Crates** (`crates/`):
 
 - `skeleton-core`: protocol (version 1 events and JSON codec), display names, sessions, PIN generation, chat, tic-tac-toe, rate limits, transfer rules, and the product parity checks.
-- `skeleton-server`: shared server parts: validated `LOCALCHAT_*` configuration, in-memory session registry, [Rocket] app with `/healthz` and WebSocket routes, Origin and Host checks, session expiry and shutdown, a discovery abstraction, and redacted `tracing` logs.
+- `skeleton-server`: shared server parts: validated `LOCALCHAT_*` configuration, in-memory session registry, [Rocket] app with `/healthz` and WebSocket routes, Origin and Host checks, session expiry and shutdown, a discovery abstraction with an mDNS adapter for Nearby sessions, and redacted `tracing` logs.
 - `skeleton-tui`: shared [Ratatui] parts: app model and reducer, key map, layout, widgets, help overlay, and the Nearby sessions screen.
 - `skeleton-web`: shared browser parts: the HTML shell, plain ES modules (no framework or bundler), endpoint helpers and the responsive layout rule.
 
@@ -84,11 +84,13 @@ It has no command-line flags. It reads the same `LOCALCHAT_*` environment variab
 
 Endpoints built:
 
+- `/`: the browser app
+- `/docs/`: the documentation site, once built into `apps/localchat-web/public/docs` (see [Development](#development))
 - `/healthz`: health check
 - `/api/events`: WebSocket event stream for creating or joining a session
 - `/api/sessions/<session>/events`: WebSocket event stream
 
-Not built *(planned)*: `/api/sessions/<session>/files/<transfer>/upload` and the `/docs/` mount.
+Not built *(planned)*: `/api/sessions/<session>/files/<transfer>/upload`.
 ## Development
 
 Prerequisite: [Rust]. [Zola] is needed only to build the documentation.
@@ -102,9 +104,9 @@ cargo test --workspace
 cargo build --workspace
 ```
 
-Run the apps as shown in [Usage](#usage).
+Run the apps as shown in [Usage](#usage). To try the TUI on one machine, run `cargo run -p localchat-tui -- create` in one terminal and `cargo run -p localchat-tui -- join 127.0.0.1:8787` in another.
 
-Documentation source is in [docs/](docs/). Build it with [Zola]:
+Documentation source is in [docs/](docs/); TUI internals are in [docs/content/developer-guide/tui.md](docs/content/developer-guide/tui.md). The theme is a git submodule (`git submodule update --init`). Build it with [Zola]:
 
 ```sh
 cd docs

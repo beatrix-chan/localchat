@@ -164,8 +164,13 @@ fn shell_shows_every_required_label_and_semantic_region() -> TestResult {
 
 #[test]
 fn every_styling_path_emits_only_its_framework_tags_before_the_app_stylesheet() -> TestResult {
-    let preferred = "<link href=\"https://cdn.jsdelivr.net/npm/daisyui@5\" rel=\"stylesheet\" type=\"text/css\" />\n\
-                     <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n";
+    let preferred = "<link href=\"https://cdn.jsdelivr.net/npm/daisyui@5.8.3/daisyui.css\" \
+                     rel=\"stylesheet\" type=\"text/css\" \
+                     integrity=\"sha384-eKV1g4TuJg6HKh6NpeD4nBYsDSSw7LCI34rU2Cw/GuaGpvg9T3yOBNIWqlTjGdKM\" \
+                     crossorigin=\"anonymous\" />\n\
+                     <script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js\" \
+                     integrity=\"sha384-t+qLIxS5zM/KF99/doWY+dxTsavdvgayaZt8A9ntLsUjEkiXzYl5M3Ij8zVFPL9j\" \
+                     crossorigin=\"anonymous\"></script>\n";
     assert_eq!(StylingPath::DaisyUiTailwindCdn.head_tags(), preferred);
     assert_eq!(StylingPath::default(), StylingPath::DaisyUiTailwindCdn);
     for (styling, daisy, tailwind) in [
