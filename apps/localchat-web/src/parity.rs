@@ -282,7 +282,13 @@ fn terminal_product_names() -> Vec<String> {
 #[test]
 fn the_application_does_not_depend_on_the_terminal_product() -> TestResult {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let violations = scan_product_tree(root, &terminal_product_names())?;
+    // Generated Zola output describes both products by design; it is
+    // served as static files, not imported or embedded by this product.
+    let generated_docs = Path::new("public").join("docs");
+    let violations: Vec<_> = scan_product_tree(root, &terminal_product_names())?
+        .into_iter()
+        .filter(|violation| !violation.file.starts_with(&generated_docs))
+        .collect();
     assert!(violations.is_empty(), "{violations:#?}");
 
     let manifest = std::fs::read_to_string(root.join("Cargo.toml"))?;
