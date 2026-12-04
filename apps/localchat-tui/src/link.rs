@@ -120,6 +120,22 @@ impl SessionLink {
         self.session.as_ref()
     }
 
+    /// Returns whether `envelope` belongs to a session other than the one
+    /// this link is in. Such events are ignored, as the browser client does.
+    /// `session.created` and `session.joined` are never ignored, because
+    /// they start a session.
+    #[must_use]
+    pub fn addressed_elsewhere(&self, envelope: &ServerEnvelope) -> bool {
+        let starts_session = matches!(
+            envelope.event(),
+            ServerEvent::Session(SessionEvent::Created(_) | SessionEvent::Joined(_))
+        );
+        match (&self.session, envelope.session()) {
+            (Some(current), Some(addressed)) => !starts_session && current != addressed,
+            _ => false,
+        }
+    }
+
     /// Returns whether the link holds what `session.reconnect` needs.
     #[must_use]
     pub const fn can_reconnect(&self) -> bool {

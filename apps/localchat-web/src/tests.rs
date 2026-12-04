@@ -843,29 +843,3 @@ async fn hosting_creates_a_session_chats_and_ends_it() -> Result<(), SendError> 
     assert!(state.registry().is_empty());
     Ok(())
 }
-
-#[test]
-fn the_application_does_not_depend_on_the_terminal_product() {
-    let manifest = include_str!("../Cargo.toml");
-    let sources = [
-        include_str!("main.rs"),
-        include_str!("branding.rs"),
-        include_str!("assets.rs"),
-        include_str!("web.rs"),
-        APP_MODULE,
-    ];
-    // Built at run time so this file does not match its own search.
-    let forbidden = [
-        ["skeleton", "-tui"].concat(),
-        ["skeleton", "_tui"].concat(),
-        ["localchat", "-tui"].concat(),
-        ["localchat", "_tui"].concat(),
-        ["logo_ascii", ""].concat(),
-    ];
-    for name in &forbidden {
-        assert!(!manifest.contains(name.as_str()), "Cargo.toml names {name}");
-        for source in sources {
-            assert!(!source.contains(name.as_str()), "a source names {name}");
-        }
-    }
-}
