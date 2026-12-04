@@ -38,3 +38,9 @@ tokio-tungstenite = "0.30.0"
 # `StreamExt` and `SinkExt` for the client WebSocket stream, with the features
 # `tokio-tungstenite` already enables.
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+# mDNS / DNS-SD for LocalChat TUI Nearby sessions, used only by
+# `skeleton-server`'s discovery module. Defaults (`async`, `logging`) are off:
+# the adapter drains the daemon's blocking channel on its own thread.
+mdns-sd = { version = "0.22.1", default-features = false }
+# Interface listing for choosing the current-LAN interface.
+if-addrs = { version = "0.15.0", default-features = false }
