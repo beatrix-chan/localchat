@@ -1,5 +1,5 @@
 # Zola docs site. base_url matches the planned /docs/ path (placeholder host until deployment exists).
-base_url = "https://localchat-web.onrender.com/docs/"
+base_url = "https://localchat-demo.onrender.com/docs/"
 title = "LocalChat"
 description = "LocalChat documentation"
 theme = "devlab-theme"
