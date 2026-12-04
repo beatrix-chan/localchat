@@ -17,5 +17,5 @@ For contributors or developers who want to build a similar project.
 {% </devlab.cards> %}
 
 {% <devlab.callout type="info" title="Note"> %}
-Hosted web sessions are separated from local network sessions. This service does not discover, connect to, or relay messages to sessions running on your local network.
+Hosted web sessions are separate from local network sessions. This service does not discover, connect to, or relay messages to sessions running on your local network.
 {% </devlab.callout> %}
