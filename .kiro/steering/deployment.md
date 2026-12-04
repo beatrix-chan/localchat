@@ -26,8 +26,8 @@ services:
     name: localchat-web
     runtime: rust
     rootDir: .
-    buildCommand: cargo build --release -p localchat-web && zola build --root docs --output-dir apps/localchat-web/public/docs
-    startCommand: cargo run --release -p localchat-web
+    buildCommand: (cd docs && zola build --output-dir ../apps/localchat-web/public/docs --force) && cargo build --release -p localchat-web
+    startCommand: ./target/release/localchat-web
     buildFilter:
       paths:
         - apps/localchat-web/**
@@ -44,6 +44,8 @@ services:
       - key: RUST_LOG
         value: info
 ```
+
+This example is abbreviated. The committed `render.yaml` is authoritative: Render has no Zola on `PATH`, so its build command first downloads a pinned, checksum-verified Zola release into `.render/zola`.
 
 Do not set `rootDir` to `apps/localchat-web` while that application depends on shared crates in `crates/`. The web service must be able to build its workspace dependencies.
 
