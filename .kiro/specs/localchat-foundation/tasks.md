@@ -350,7 +350,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - **Validates: Requirements 2.7, 2.8, 17.10**
 
 - [ ] 14. Implement the gated TUI-only LAN discovery capability
-  - [ ] 14.1 Implement the shared discovery abstraction and safe record filtering
+  - [x] 14.1 Implement the shared discovery abstraction and safe record filtering
     - Add no-op and in-memory adapters, short-lived realm-tagged records, current-LAN filtering, lifecycle control, and typed unavailable outcomes for unsupported or hosted contexts.
     - Do not add a concrete external discovery crate without separate approval.
     - _Requirements: 2.2, 10.2, 10.5, 10.6, 10.7_
