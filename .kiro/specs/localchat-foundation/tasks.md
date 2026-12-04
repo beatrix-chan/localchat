@@ -349,13 +349,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate canonical event sequences, run each adapter independently, normalize interface-specific state, and compare logical outcomes.
     - **Validates: Requirements 2.7, 2.8, 17.10**
 
-- [ ] 14. Implement the gated TUI-only LAN discovery capability
+- [x] 14. Implement the gated TUI-only LAN discovery capability
   - [x] 14.1 Implement the shared discovery abstraction and safe record filtering
     - Add no-op and in-memory adapters, short-lived realm-tagged records, current-LAN filtering, lifecycle control, and typed unavailable outcomes for unsupported or hosted contexts.
     - Do not add a concrete external discovery crate without separate approval.
     - _Requirements: 2.2, 10.2, 10.5, 10.6, 10.7_
 
-  - [ ] 14.2 Integrate explicit opt-in Nearby sessions into LocalChat TUI
+  - [x] 14.2 Integrate explicit opt-in Nearby sessions into LocalChat TUI
     - Add keyboard activation, on/off status, advertisement/listing controls, result filtering, and selection through the existing host-approved pending join flow.
     - Keep discovery absent from LocalChat Web.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.7_
