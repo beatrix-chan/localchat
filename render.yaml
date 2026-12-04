@@ -50,7 +50,7 @@ services:
       # Required in hosted mode: the Public Demo's https URL. Its origin is
       # the only Origin a WebSocket upgrade may carry.
       - key: LOCALCHAT_PUBLIC_URL
-        value: https://localchat.onrender.com
+        value: https://localchat-demo.onrender.com
       # Render adds exactly one X-Forwarded-For hop (tested 2026-12-04 on a
       # non-production service: a spoofed "1.2.3.4" arrived as
       # "1.2.3.4,<real ip>"). Re-test if Render's proxy setup changes.
