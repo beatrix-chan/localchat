@@ -12,8 +12,9 @@
 //! from outside the LAN are discarded. Selecting a result only fills in the
 //! Join session form, so the PIN and host approval are still required.
 //!
-//! No concrete LAN protocol is approved yet, so the binary supplies no
-//! adapter; tests use the in-memory adapter.
+//! The binary supplies the mDNS adapter when `LOCALCHAT_DISCOVERY_ENABLED`
+//! is `true` and a current-LAN interface exists; tests use the in-memory
+//! adapter.
 
 use skeleton_core::identity::{validate_display_name, DisplayName, NamePolicy};
 use skeleton_core::{CapabilitySet, Clock, DiscoveryId, RandomSource};

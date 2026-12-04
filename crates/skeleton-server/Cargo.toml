@@ -10,6 +10,8 @@ path = "src/lib.rs"
 
 [dependencies]
 getrandom.workspace = true
+if-addrs.workspace = true
+mdns-sd.workspace = true
 rocket.workspace = true
 rocket_ws.workspace = true
 skeleton-core = { path = "../skeleton-core" }

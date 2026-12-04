@@ -7,15 +7,18 @@
 //! `FEATURE_UNAVAILABLE` error, and [`lan_discovery_for`] gives them the
 //! [`NoopLanDiscovery`] adapter, which refuses every request the same way.
 //!
-//! This module defines no network protocol. [`NoopLanDiscovery`] is the
-//! default and [`InMemoryLanDiscovery`] simulates a network for tests. A
-//! concrete LAN protocol and any crate it needs require separate approval.
+//! [`NoopLanDiscovery`] is the default and [`InMemoryLanDiscovery`]
+//! simulates a network for tests. [`MdnsLanDiscovery`] is the concrete
+//! mDNS / DNS-SD adapter that only LocalChat TUI constructs; it advertises
+//! and browses on one current-LAN IPv4 interface chosen by
+//! [`select_lan_interface`].
 //!
 //! Records carry no PIN, participant list, messages, or hosted endpoint.
 //! Every browse result passes [`DiscoveryFilter`]: only unexpired, short-lived
 //! local network records on the current local subnet that require host
 //! approval are returned.
 
+mod mdns;
 mod memory;
 mod noop;
 mod record;
@@ -23,6 +26,11 @@ mod record;
 #[cfg(test)]
 mod tests;
 
+pub use mdns::{
+    current_lan_interface, select_lan_interface, service_info, translate, LanInterface,
+    MdnsLanDiscovery, TranslateError, MAX_ADVERTISEMENTS, MAX_TXT_KEY_BYTES, MAX_TXT_PROPERTIES,
+    MAX_TXT_VALUE_BYTES, SERVICE_TYPE,
+};
 pub use memory::{InMemoryLanDiscovery, InMemoryNetwork, MAX_NETWORK_RECORDS};
 pub use noop::NoopLanDiscovery;
 pub use record::{
