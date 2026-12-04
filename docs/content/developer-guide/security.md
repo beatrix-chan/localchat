@@ -62,7 +62,7 @@ Any port from 1 through 65535, written with at most five digits, is accepted. A 
 - Hosted web sessions run on the shared server in the LocalChat Web process, so the shared rules apply. New sessions need `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`.
 - The browser derives every URL from the page origin. It never authorizes an action; only server events change sessions, presence, or chat. `LOCALCHAT_PUBLIC_URL` is never used as a request base.
 - The only stored data is the confirmed display name in the browser's `localStorage`. Reconnect credentials stay in page memory.
-- The page sends a Content Security Policy: scripts and styles only from the origin and `https://cdn.jsdelivr.net`, connections only to the origin, no framing, no `<base>` or form targets. Inline styles are allowed for the Tailwind browser runtime.
+- The page sends a Content Security Policy: scripts and styles only from the origin and the exact pinned jsDelivr file URLs, which the page loads with `sha384` Subresource Integrity hashes, connections only to the origin, no framing, no `<base>` or form targets. Inline styles are allowed for the Tailwind browser runtime.
 - Every response sets `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The DOM is updated with `textContent` only.
 - The CDN files are loaded without subresource integrity, because the tags follow the moving `daisyui@5` and `@tailwindcss/browser@4` versions. This is accepted for the public demo only.
 - No discovery route is mounted, and LAN discovery cannot be enabled for hosted web sessions.

@@ -137,7 +137,7 @@ The app composes the three shared crates for `Realm::HostedWeb` only. It has no 
 
 The generation step is a JavaScript port, not Core's Rust code, because running Core in the browser would need a WebAssembly build, which needs approval. Only the sampling is ported; the word lists come from Core at run time.
 
-The Content Security Policy allows scripts and styles from the page origin and `https://cdn.jsdelivr.net`, inline styles (the Tailwind browser runtime writes `<style>` elements), images from the origin and `data:` URLs (daisyUI's noise texture), and connections only to the page origin.
+The Content Security Policy allows scripts and styles from the page origin and only the exact pinned jsDelivr files the shell links (daisyUI 5.8.3 and the Tailwind CSS 4.3.5 browser runtime), each loaded with a `sha384` Subresource Integrity hash and `crossorigin="anonymous"`, inline styles (the Tailwind browser runtime writes `<style>` elements), images from the origin and `data:` URLs (daisyUI's noise texture), and connections only to the page origin.
 
 ## Rules
 
