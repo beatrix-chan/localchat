@@ -467,7 +467,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - _Requirements: 12.4, 12.7, 12.8, 13.7, 13.8, 13.9, 13.12_
 
 - [ ] 18. Implement documentation and declaration automation
-  - [ ] 18.1 Implement the Zola build, static mount, and generated protocol catalog pipeline
+  - [x] 18.1 Implement the Zola build, static mount, and generated protocol catalog pipeline
     - Add Zola configuration/templates and build integration that targets `apps/localchat-web/public/docs`, mounts `/docs`, and renders the Core event catalog with direction, fields, errors, and JSON examples.
     - Keep generated documentation out of the live application UI and TUI help.
     - _Requirements: 4.11, 16.8, 16.9, 16.10_
