@@ -60,8 +60,13 @@ pub enum TuiAction {
     CreateSession,
     /// Join session.
     JoinSession,
-    /// Turn Nearby sessions on or off.
+    /// Open the Nearby sessions screen. Opening it does not turn discovery
+    /// on.
     NearbySessions,
+    /// Turn Nearby sessions on or off.
+    ToggleNearbySessions,
+    /// List Nearby sessions again.
+    RefreshNearbySessions,
     /// Scroll the chat view.
     ScrollChat(ChatScroll),
     /// Show the Participants view when the pane is collapsed.
@@ -136,6 +141,10 @@ pub enum TuiEffect {
     /// Start or stop Nearby sessions, then report the result with
     /// [`TuiModel::set_discovery`](crate::TuiModel::set_discovery).
     SetNearbySessions(bool),
+    /// Browse for Nearby sessions while discovery is on, then pass the
+    /// results to
+    /// [`TuiModel::set_nearby_sessions`](crate::TuiModel::set_nearby_sessions).
+    RefreshNearbySessions,
     /// Open the application's file-transfer view.
     OpenFileTransfer,
 }

@@ -21,6 +21,8 @@ pub enum ShortcutContext {
     Home,
     /// The Join session form.
     JoinForm,
+    /// The Nearby sessions list.
+    Nearby,
     /// Waiting for a session to be created or a join to be approved.
     Waiting,
     /// The session view with the message field focused.
@@ -45,6 +47,7 @@ impl ShortcutContext {
             Self::NameEditing => "Editing the display name",
             Self::Home => "Start screen",
             Self::JoinForm => "Join session form",
+            Self::Nearby => "Nearby sessions",
             Self::Waiting => "Waiting",
             Self::Session => "Session",
             Self::Participants => "Participants",
@@ -121,6 +124,11 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut("Tab", "Next field", C::JoinForm, Always, true),
     shortcut("Enter", "Join session", C::JoinForm, Always, true),
     shortcut("Esc", "Back", C::JoinForm, Always, true),
+    shortcut("O", "Turn on or off", C::Nearby, Always, true),
+    shortcut("Up/Down", "Select", C::Nearby, Always, true),
+    shortcut("Enter", "Join session", C::Nearby, Always, true),
+    shortcut("R", "Refresh", C::Nearby, Always, true),
+    shortcut("Esc", "Back", C::Nearby, Always, true),
     shortcut("Esc", "Cancel", C::Waiting, Always, true),
     shortcut("Enter", "Send", C::Session, Always, true),
     shortcut("Ctrl+L", "Leave session", C::Session, Always, true),
@@ -142,7 +150,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut("Tab", "Participants", C::Session, Always, true),
     shortcut(
         "Ctrl+N",
-        "Nearby sessions",
+        "Nearby sessions on or off",
         C::Session,
         ShortcutCondition::Feature(Feature::NearbySessions),
         false,
@@ -241,6 +249,7 @@ impl TuiModel {
             Screen::Onboarding(_) => ShortcutContext::NameReview,
             Screen::Home => ShortcutContext::Home,
             Screen::Join(_) => ShortcutContext::JoinForm,
+            Screen::Nearby => ShortcutContext::Nearby,
             Screen::Waiting(_) => ShortcutContext::Waiting,
             Screen::Session => match self.focus() {
                 Focus::Input => ShortcutContext::Session,
@@ -310,6 +319,7 @@ mod tests {
             ShortcutContext::NameEditing,
             ShortcutContext::Home,
             ShortcutContext::JoinForm,
+            ShortcutContext::Nearby,
             ShortcutContext::Waiting,
             ShortcutContext::Session,
             ShortcutContext::Participants,

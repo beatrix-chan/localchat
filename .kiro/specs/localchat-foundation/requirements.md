@@ -227,6 +227,9 @@ This document defines the complete LocalChat project foundation and its two prod
 5. IF LocalChat_Web requests LAN_Discovery, THEN THE Shared_Server SHALL return a typed unavailable-feature error.
 6. WHILE Hosted_Mode is active, THE Configuration SHALL set LAN_Discovery to disabled.
 7. IF a discovery result identifies a Hosted_Web_Session or a host outside the current local-area network, THEN THE LocalChat_TUI SHALL discard the result.
+8. WHEN the LocalChat_TUI advertises a Nearby_Session, THE LocalChat_TUI SHALL derive every advertised name from a random discovery identifier and exclude the device hostname, user account name, hardware identifiers, PIN, participant list, messages, and files from the advertisement.
+9. WHILE LAN_Discovery is active, THE LocalChat_TUI SHALL send and receive discovery traffic only on the non-loopback network interface whose address and netmask define the current local-area network.
+10. WHEN a user turns LAN_Discovery off or quits the LocalChat_TUI, THE LocalChat_TUI SHALL withdraw every advertisement and stop all discovery activity.
 
 ### Requirement 11: Tic-tac-toe lifecycle and rules
 

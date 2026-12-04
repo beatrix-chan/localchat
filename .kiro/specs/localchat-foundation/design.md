@@ -256,8 +256,8 @@ PINs are convenience access codes. They are generated with a secure random sourc
 
 `CapabilitySet` is immutable server configuration containing at least `file_transfer`, `lan_discovery`, and `public_session_creation`. Domain handlers are always present but return typed unavailable errors when disabled.
 
-- LocalChat TUI may enable LAN discovery only after explicit user action and only for `Realm::LocalNetwork`.
-- LocalChat Web always disables LAN discovery.
+- LocalChat TUI may enable LAN discovery only after explicit user action and only for `Realm::LocalNetwork`. Its concrete network adapter is the approved mDNS adapter (`mdns-sd` and `if-addrs`), described under "mDNS adapter".
+- LocalChat Web always disables LAN discovery and does not depend on the mDNS adapter.
 - File transfer is off unless limits, temporary directory, and cleanup supervision validate successfully.
 - Public hosted session creation is off unless explicitly enabled.
 - Deployment configuration is not introduced until local-first validation passes. When it is (task 20), `render.yaml` must set `LOCALCHAT_PUBLIC_URL` to the Public Demo's HTTPS URL, because hosted mode requires it to start and to authorize WebSocket upgrades. It must not set `LOCALCHAT_ALLOWED_HOSTS`, because hosted mode refuses to start with that key set.
@@ -493,13 +493,27 @@ Cleanup is idempotent. A failure to delete is retried by the supervisor and repo
 
 ```rust
 pub trait LanDiscovery: Send + Sync {
+    fn start(&self) -> Result<(), DiscoveryError>;
+    fn stop(&self) -> Result<(), DiscoveryError>;
+    fn status(&self) -> DiscoveryStatus;
     fn advertise(&self, record: DiscoveryRecord) -> Result<Advertisement, DiscoveryError>;
     fn browse(&self) -> Result<DiscoveryStream, DiscoveryError>;
-    fn stop(&self) -> Result<(), DiscoveryError>;
 }
 ```
 
-The no-op implementation is the default. A concrete protocol and any additional crate require separate approval during the later discovery phase. Discovery records contain no PIN, message, participant list, or hosted endpoint. Records are short-lived, realm-tagged, and filtered to the current LAN before display. Selecting one still enters the normal host-approved join flow.
+The no-op implementation is the default, and the in-memory adapter simulates a network for deterministic tests. Every adapter starts off. The concrete network adapter is the mDNS adapter below. Discovery records contain no PIN, message, participant list, or hosted endpoint. Records are short-lived, realm-tagged, and filtered to the current LAN with `DiscoveryFilter` before display. Selecting one still enters the normal host-approved join flow.
+
+##### mDNS adapter
+
+`MdnsLanDiscovery` implements `LanDiscovery` with mDNS / DNS-SD in `crates/skeleton-server/src/discovery/mdns.rs`. Only LocalChat TUI constructs it. LocalChat Web never depends on it or mounts it, and hosted mode keeps discovery disabled, so `lan_discovery_for` hands hosted contexts the no-op adapter.
+
+- **Service naming.** The service type is `_localchat._tcp.local.`. The instance name and the mDNS host name derive from the random `DiscoveryId` of the advertised record. They never derive from the device hostname, the user account, or hardware identifiers such as MAC addresses.
+- **TXT properties.** An advertisement carries only the protocol version, `realm=local_network`, the sanitized session label, and the host-approval flag. It never carries a PIN, participant list, messages, files, or hosted endpoint. The SRV port and the interface address form the endpoint.
+- **Interface selection.** The adapter selects the current-LAN IPv4 interface with `if-addrs`: a non-loopback interface whose IPv4 address and netmask define the current `LocalSubnet`. It does not advertise on loopback, and it restricts the mDNS daemon to the selected interface so advertisements and queries leave only through it. When no such interface exists, the adapter is not constructed and Nearby sessions stays unavailable.
+- **Browsing.** Every resolved service is untrusted discovery datagram input. Translation from a resolved service to a `DiscoveryRecord` is a pure function with no daemon, socket, or clock access, so it is unit-testable. It bounds TXT key and value sizes, rejects an unknown or missing protocol version, rejects any realm other than `local_network`, sanitizes the label with `skeleton-core` display-name validation through `SanitizedLabel::parse`, requires the address to be inside the current LAN, and assigns a short expiry no longer than `MAX_RECORD_LIFETIME`. The adapter caps the result set at `MAX_BROWSE_RESULTS` and then passes every record through the existing `DiscoveryFilter`.
+- **Lifecycle.** Constructing the adapter opens no socket. Nothing advertises or browses until explicit user activation calls `start`. `stop` unregisters every advertisement, stops browsing, and shuts down the daemon. No background thread outlives discovery being off or the application quitting. The daemon's blocking event channel is drained off the Tokio worker threads, on a dedicated thread or through `spawn_blocking`, never inside an async task.
+- **Dependencies.** `mdns-sd` (0.22.1, MIT OR Apache-2.0, no async runtime dependency) and `if-addrs` (0.15.0, MIT OR BSD-3-Clause) are workspace dependencies used only by `skeleton-server`'s discovery module. They enable only the features the adapter needs, preferring `default-features = false`. The implementer verifies feature names and APIs against docs.rs before coding. Adapter logging goes through `tracing` and never includes PINs or message content.
+- **Testing.** Deterministic suites keep using `InMemoryLanDiscovery`. The interface-selection and translation/validation functions get unit tests. Any test that uses real multicast is `#[ignore]` and not part of `cargo test --workspace`.
 
 ### `skeleton-tui`
 
@@ -819,7 +833,7 @@ pub struct DiscoveryRecord {
 }
 ```
 
-The record intentionally excludes PINs, participant details, messages, files, and stable device identity. Browser and hosted-web records are discarded.
+The record intentionally excludes PINs, participant details, messages, files, and stable device identity such as the device hostname, user account, or hardware identifiers. Browser and hosted-web records are discarded. The mDNS adapter maps a record to the service instance name (from `discovery_id`), TXT properties (`realm`, `session_label`, `requires_host_approval`, protocol version), and SRV port plus interface address (`endpoint`). `expires_at` is never transmitted; the browsing side assigns it.
 
 ### Client view models
 
@@ -1114,6 +1128,7 @@ The transport preserves `request_id` only after it passes size and syntax checks
 - Hash, size, timeout, or token errors stop upload processing immediately and emit one terminal transfer event where practical.
 - Shutdown stops admission first, broadcasts `server.shutdown`, closes tracked tasks within a configured deadline, and runs session cleanup even when a client cannot receive the notice.
 - Configuration errors include the environment field name and expected form but not its sensitive value.
+- A resolved mDNS service that fails translation or `DiscoveryFilter` is dropped silently and does not affect other results or the connection. A daemon start failure leaves discovery off and shows the typed unavailable status; a daemon failure while on stops discovery and shows discovery as off.
 - UI clients map typed codes to actionable status text and retain technical codes for troubleshooting. They do not expose Rust debug strings.
 
 ## Testing Strategy
@@ -1165,7 +1180,7 @@ Property tests run against pure Core logic or in-memory fakes. They do not perfo
 - Two independently built server fixtures, one per realm, verify that identifiers and traffic cannot cross registries without requiring either application to link to the other.
 - The TUI adapter and Web adapter each run the shared canonical protocol fixture catalog in their own suite and emit or expose normalized logical outcomes for later review.
 - Transfer tests use a per-test temporary directory outside configured static roots and verify deletion after every terminal outcome.
-- LAN discovery uses an in-memory network abstraction. No deterministic suite depends on multicast availability or a real LAN.
+- LAN discovery uses an in-memory network abstraction. No deterministic suite depends on multicast availability or a real LAN. The mDNS adapter's interface selection and resolved-service translation are pure functions covered by unit tests, including an encode-then-translate round trip of TXT properties. A real-multicast smoke test, if present, is `#[ignore]` and excluded from `cargo test --workspace`.
 - Restart tests create a new service state rather than reusing a registry and verify that no session data returns.
 - Manifest architecture checks reject any application dependency on the other application or on the other product's interface crate.
 

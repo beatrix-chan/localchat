@@ -21,7 +21,7 @@ pub use header::SessionHeader;
 pub use help::HelpOverlay;
 pub use input::MessageInput;
 pub use participants::ParticipantList;
-pub use screens::{HomeView, JoinFormView, NameScreenView, TooSmallView, WaitingView};
+pub use screens::{HomeView, JoinFormView, NameScreenView, NearbyView, TooSmallView, WaitingView};
 pub use status_line::StatusLine;
 pub use tic_tac_toe::{GamePanel, TicTacToeBoard};
 

@@ -11,18 +11,24 @@ mod cli;
 mod endpoint;
 mod host;
 mod link;
+mod nearby;
 mod net;
 mod storage;
 mod terminal;
 
 use crate::app::AppSettings;
 use crate::cli::{Cli, ConfigError};
+use crate::nearby::NearbySettings;
 use crate::storage::NameStore;
 use clap::Parser;
 use skeleton_core::identity::{initial_display_name, NameError};
-use skeleton_server::OsRandomSource;
+use skeleton_core::{Clock, SystemClock};
+use skeleton_server::discovery::{current_lan_interface, MdnsLanDiscovery};
+use skeleton_server::{require_lan_discovery, OsRandomSource, ValidatedConfig};
 use std::io;
+use std::net::IpAddr;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -66,6 +72,7 @@ fn start(cli: &Cli) -> Result<(), StartupError> {
     let settings = AppSettings {
         listen: server.bind(),
         tui: app::tui_config(&server, cli.utc_offset),
+        nearby: nearby_settings(&server),
         server,
         initial,
         names,
@@ -78,4 +85,20 @@ fn start(cli: &Cli) -> Result<(), StartupError> {
     let result = runtime.block_on(app::run(settings));
     runtime.shutdown_timeout(RUNTIME_SHUTDOWN);
     result.map_err(StartupError::Terminal)
+}
+
+/// Returns the mDNS adapter for Nearby sessions when the configuration
+/// enables LAN discovery and this device has a current-LAN interface.
+/// Building the adapter opens no socket; it stays off until the user turns
+/// Nearby sessions on.
+fn nearby_settings(server: &ValidatedConfig) -> Option<NearbySettings> {
+    require_lan_discovery(server.realm(), &server.capabilities()).ok()?;
+    let lan = current_lan_interface()?;
+    let clock: Arc<dyn Clock + Send + Sync> = Arc::new(SystemClock);
+    Some(NearbySettings {
+        adapter: Arc::new(MdnsLanDiscovery::new(lan, Arc::clone(&clock))),
+        interface: IpAddr::V4(lan.address),
+        subnet: lan.subnet,
+        clock,
+    })
 }

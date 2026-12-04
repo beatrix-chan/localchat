@@ -14,6 +14,9 @@
 //!   `session.reconnect` during the server's grace period.
 //! - Leave session, End session, and Quit close the connection, and stop
 //!   the embedded server when this device hosts the session.
+//! - Nearby sessions starts and stops the LAN discovery adapter only when
+//!   the user asks, advertises a hosted session while on, and lists results
+//!   for the Nearby sessions screen. See [`crate::nearby`].
 //!
 //! Nothing here logs PINs, reconnect credentials, or message bodies.
 
@@ -21,6 +24,7 @@ use crate::cli::StartupIntent;
 use crate::endpoint::Endpoint;
 use crate::host::{hosting_notice, EmbeddedServer};
 use crate::link::{encode, LinkError, SessionLink};
+use crate::nearby::{Advertised, Nearby, NearbySettings, REFRESH_INTERVAL};
 use crate::net::{ConnectFailure, Connection, NetEvent, NetMessage};
 use crate::storage::NameStore;
 use crate::terminal::{InputEvent, InputThread, TerminalSession};
@@ -31,12 +35,12 @@ use skeleton_core::{
     ClientEnvelope, ClientEvent, ErrorCode, JsonCodec, Pin, ServerDecodeOutcome, ServerEvent,
 };
 use skeleton_server::config::DEFAULT_LOCAL_PORT;
-use skeleton_server::{OsRandomSource, ValidatedConfig};
+use skeleton_server::{DiscoveryError, OsRandomSource, ValidatedConfig};
 use skeleton_tui::crossterm::event::Event;
 use skeleton_tui::features::{Availability, Feature};
 use skeleton_tui::{
-    render, ConnectionEvent, FeatureStatus, HostAddress, Screen, StatusLevel, StatusMessage,
-    TimeDisplay, TuiAction, TuiConfig, TuiEffect, TuiModel,
+    render, ConnectionEvent, DiscoveryState, FeatureStatus, HostAddress, Screen, StatusLevel,
+    StatusMessage, TimeDisplay, TuiAction, TuiConfig, TuiEffect, TuiModel,
 };
 use std::collections::VecDeque;
 use std::io;
@@ -69,6 +73,10 @@ pub struct AppSettings {
     pub names: Option<NameStore>,
     /// What to do once the display name is confirmed.
     pub intent: Option<StartupIntent>,
+    /// The LAN discovery adapter for Nearby sessions, if any. Nearby
+    /// sessions is offered only with an adapter and only when the server
+    /// configuration enables LAN discovery.
+    pub nearby: Option<NearbySettings>,
 }
 
 /// Returns the interface configuration for a server configured with
@@ -107,6 +115,7 @@ pub async fn run(settings: AppSettings) -> io::Result<()> {
             break Ok(());
         }
         let retry = app.retry_due();
+        let nearby = app.nearby_due();
         tokio::select! {
             event = input.recv() => match event {
                 Some(InputEvent::Event(event)) => app.handle_terminal(event).await,
@@ -115,6 +124,7 @@ pub async fn run(settings: AppSettings) -> io::Result<()> {
             },
             Some(message) = net.recv() => app.handle_net(message).await,
             () = sleep_until(retry) => app.handle_retry(),
+            () = sleep_until(nearby) => app.handle_nearby_tick(),
         }
     };
     app.shutdown().await;
@@ -164,6 +174,8 @@ pub struct App {
     retry: Option<Retry>,
     generation: u64,
     net: mpsc::UnboundedSender<NetMessage>,
+    nearby: Option<Nearby>,
+    nearby_due: Option<Instant>,
     quit: bool,
 }
 
@@ -179,7 +191,13 @@ impl App {
             initial,
             names,
             intent,
+            nearby,
         } = settings;
+        let mut tui = tui;
+        let nearby = nearby.and_then(|settings| Nearby::new(settings, &server));
+        if nearby.is_some() {
+            tui.features.nearby_sessions = Availability::Available;
+        }
         Self {
             model: TuiModel::new(tui, initial),
             server_config: server,
@@ -196,6 +214,8 @@ impl App {
             retry: None,
             generation: 0,
             net,
+            nearby,
+            nearby_due: None,
             quit: false,
         }
     }
@@ -216,6 +236,27 @@ impl App {
     #[must_use]
     pub fn retry_due(&self) -> Option<Instant> {
         self.retry.and_then(|retry| retry.due)
+    }
+
+    /// Returns when Nearby sessions next refreshes its advertisement and
+    /// list.
+    #[must_use]
+    pub const fn nearby_due(&self) -> Option<Instant> {
+        self.nearby_due
+    }
+
+    /// Refreshes the hosted session's advertisement and the Nearby
+    /// sessions list while discovery is on.
+    pub fn handle_nearby_tick(&mut self) {
+        self.nearby_due = None;
+        if !self.nearby.as_ref().is_some_and(Nearby::is_on) {
+            return;
+        }
+        self.advertise_hosted(false);
+        if self.model.screen() == &Screen::Nearby {
+            self.refresh_nearby();
+        }
+        self.nearby_due = Some(Instant::now() + REFRESH_INTERVAL);
     }
 
     /// Records the terminal size.
@@ -298,10 +339,10 @@ impl App {
             TuiEffect::CancelConnection => self.cancel().await,
             TuiEffect::Send(event) => self.send(event),
             TuiEffect::Disconnect => self.disconnect().await,
-            // Nearby sessions and file transfer are planned, so the model
-            // does not ask for them; answer with the same notice in case it
-            // does.
-            TuiEffect::SetNearbySessions(_) => self.not_available(Feature::NearbySessions),
+            TuiEffect::SetNearbySessions(on) => self.set_nearby(on),
+            TuiEffect::RefreshNearbySessions => self.refresh_nearby(),
+            // File transfer is planned, so the model does not ask for it;
+            // answer with the same notice in case it does.
             TuiEffect::OpenFileTransfer => self.not_available(Feature::FileTransfer),
         }
         Vec::new()
@@ -315,6 +356,12 @@ impl App {
             self.transmit(envelope);
         }
         self.shutdown().await;
+        if let Some(nearby) = &mut self.nearby {
+            // Quitting stops advertising and listening; there is nobody
+            // left to tell if that fails.
+            let _ = nearby.stop();
+        }
+        self.nearby_due = None;
         self.quit = true;
     }
 
@@ -416,6 +463,66 @@ impl App {
         self.transmit(envelope);
     }
 
+    /// Turns Nearby sessions on or off at the user's request.
+    fn set_nearby(&mut self, on: bool) {
+        let Some(nearby) = &mut self.nearby else {
+            self.not_available(Feature::NearbySessions);
+            return;
+        };
+        let result = if on { nearby.start() } else { nearby.stop() };
+        if let Err(error) = result {
+            self.model.report(discovery_failure(&error));
+            return;
+        }
+        if !on {
+            self.nearby_due = None;
+            self.model.set_discovery(DiscoveryState::Off);
+            return;
+        }
+        self.model.set_discovery(DiscoveryState::On);
+        self.advertise_hosted(true);
+        if self.model.screen() == &Screen::Nearby {
+            self.refresh_nearby();
+        }
+        self.nearby_due = Some(Instant::now() + REFRESH_INTERVAL);
+    }
+
+    /// Lists Nearby sessions again.
+    fn refresh_nearby(&mut self) {
+        let Some(nearby) = &self.nearby else {
+            self.not_available(Feature::NearbySessions);
+            return;
+        };
+        match nearby.browse() {
+            Ok(sessions) => self.model.set_nearby_sessions(sessions),
+            Err(error) => self.model.report(discovery_failure(&error)),
+        }
+    }
+
+    /// Advertises the session this device hosts while Nearby sessions is
+    /// on. `explain` reports when the session cannot be advertised because
+    /// only this device can join it.
+    fn advertise_hosted(&mut self, explain: bool) {
+        let (Some(nearby), Some(host)) = (&mut self.nearby, &self.host) else {
+            return;
+        };
+        if !nearby.is_on() || !self.model.is_host() {
+            return;
+        }
+        match nearby.advertise(host.bound(), self.model.display_name(), &mut self.random) {
+            Ok(Advertised::At(_)) => {}
+            Ok(Advertised::LoopbackOnly) if explain => {
+                self.model.report(StatusMessage::warning(
+                    "Nearby sessions is on, but this session is not advertised because only this device can join it. Start LocalChat TUI with --bind 0.0.0.0 to let others join.",
+                ));
+            }
+            Ok(Advertised::LoopbackOnly) => {}
+            Err(_) => self.model.report(StatusMessage::warning(
+                "This session could not be advertised to Nearby sessions. Others can still join with the address and PIN.",
+            )),
+        }
+    }
+
     fn not_available(&mut self, feature: Feature) {
         if let Some(notice) = FeatureStatus::Planned.unavailable_notice(feature) {
             self.model.report(StatusMessage::info(notice));
@@ -473,6 +580,7 @@ impl App {
             if let Some(host) = &self.host {
                 self.model.report(hosting_notice(host.bound()));
             }
+            self.advertise_hosted(false);
         }
         self.perform(effects).await;
     }
@@ -558,8 +666,26 @@ impl App {
     }
 
     async fn stop_host(&mut self) {
+        if let Some(nearby) = &mut self.nearby {
+            if let Err(error) = nearby.withdraw() {
+                self.model.report(discovery_failure(&error));
+            }
+        }
         if let Some(host) = self.host.take() {
             host.stop().await;
+        }
+    }
+}
+
+/// Returns the status for a Nearby sessions failure.
+fn discovery_failure(error: &DiscoveryError) -> StatusMessage {
+    match error {
+        DiscoveryError::Unavailable(_) => StatusMessage::error(ErrorCode::FeatureUnavailable),
+        DiscoveryError::Off => {
+            StatusMessage::info("Nearby sessions is off. Press O to turn it on.")
+        }
+        DiscoveryError::Rejected(_) | DiscoveryError::Full | DiscoveryError::Clock(_) => {
+            StatusMessage::warning("Nearby sessions could not be updated. Try again.")
         }
     }
 }
@@ -592,6 +718,8 @@ fn failure_text(failure: ConnectFailure, target: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod nearby_tests;
 #[cfg(test)]
 mod parity;
 #[cfg(test)]

@@ -8,7 +8,7 @@ weight = 1
 | Path | Role | State |
 | --- | --- | --- |
 | `crates/skeleton-core` | Protocol, identity, sessions, chat, games, rate limits, transfer rules. No Rocket, Ratatui or browser types. | Built |
-| `crates/skeleton-server` | Rocket application builder, `/healthz`, WebSocket routes, in-memory session registry, validated environment configuration, expiry and shutdown supervisor, redacted diagnostics. | Built |
+| `crates/skeleton-server` | Rocket application builder, `/healthz`, WebSocket routes, in-memory session registry, validated environment configuration, expiry and shutdown supervisor, redacted diagnostics, and the LAN discovery abstraction (see below). | Built |
 | `crates/skeleton-tui` | Shared Ratatui model, key map, reducers, layout, and widgets. No networking or product branding. | Built |
 | `crates/skeleton-web` | Shared browser shell: semantic HTML renderer, hand-written ES modules, origin-derived endpoints, responsive layout rule. No Rocket, theme values, or product branding. | Built |
 | `apps/localchat-tui` | Terminal app for local network sessions (depends on core, server, tui) | Built: display names, create, join, presence, chat, leave and end |
@@ -22,11 +22,42 @@ Modules: `authority` (command dispatcher, session store trait, in-memory store),
 
 Clock and random source are injected, so tests are deterministic.
 
+## LAN discovery abstraction in `skeleton-server`
+
+The `discovery` module defines the `LanDiscovery` trait (`start`, `stop`, `status`, `advertise`, `browse`) and three adapters. `NoopLanDiscovery` is the default: it is always off and answers `start`, `advertise`, and `browse` with `FEATURE_UNAVAILABLE`. `InMemoryLanDiscovery` runs on a shared `InMemoryNetwork` for tests, with no sockets or multicast. Every adapter starts off, refuses work until `start`, and withdraws its advertisements on `stop`. `MdnsLanDiscovery` (`discovery/mdns.rs`) is the network adapter, described below.
+
+### mDNS adapter
+
+`MdnsLanDiscovery` uses the `mdns-sd` and `if-addrs` crates, which only `skeleton-server` depends on; LocalChat Web does not depend on them, and a test checks its manifest.
+
+- **Interface.** `select_lan_interface` is a pure function over the interface list. It picks the first IPv4 interface that is not loopback or link-local and whose address and netmask form a valid `LocalSubnet`. `current_lan_interface` applies it to the interfaces that are up. With no such interface, the adapter is not built.
+- **Lifecycle.** `new` opens no socket. `start` creates the daemon, disables every interface and then enables only the selected one, so loopback is never used, and starts browsing `_localchat._tcp.local.`. A dedicated thread, not a Tokio worker, drains the daemon's blocking event channel. `stop` unregisters every advertisement, stops browsing, shuts the daemon down, and joins that thread. Dropping the adapter does the same.
+- **Advertising.** `service_info` names the instance after the record's `dis_` identifier and the mDNS host name `dis-<hex>.local.` after the same identifier, never the device hostname, user account, or hardware identifiers. TXT properties are only `version`, `realm=local_network`, `session_label`, and `requires_host_approval`. Record TTLs are 30 seconds, so a host that disappears without a goodbye drops out quickly. A refresh with unchanged content does not re-register.
+- **Browsing.** `translate` turns a resolved service into a `DiscoveryRecord` with no daemon, socket, or clock access. It rejects TXT data with more than 8 properties, keys over 32 bytes, or values over 64 bytes; a missing or unknown `version`; any realm other than `local_network`; a label that fails `SanitizedLabel::parse`; a malformed approval flag; and an address outside the current `LocalSubnet`. Accepted records expire `MAX_RECORD_LIFETIME` after translation. The adapter keeps at most `MAX_BROWSE_RESULTS` services, removes services the daemon reports as gone, gives each listed record a fresh 30-second expiry at browse time, and passes the list through `DiscoveryFilter`.
+- **Logging.** The adapter reports only `discovery.started`, `discovery.stopped`, `discovery.failed`, and `discovery.discarded` through the diagnostics module, with no addresses, labels, names, or daemon error text.
+- **Errors.** A daemon or thread failure returns `DiscoveryError::Unavailable`, which the app shows as `FEATURE_UNAVAILABLE`.
+- **Tests.** Interface selection, the TXT encode-then-translate round trip, and each translation rejection are unit tests. No test uses real multicast.
+
+A `DiscoveryRecord` holds a `dis_` identifier, a realm, the host's endpoint, a label that passes display-name validation, a host-approval flag, and an expiry time. It has no PIN, participant list, messages, or hosted endpoint. `DiscoveryFilter` keeps a record only if it is a local network session record, requires host approval, names a usable endpoint inside the current `LocalSubnet`, has not expired by the injected clock, and expires within 30 seconds. A browse returns at most 64 records.
+
+`require_lan_discovery(realm, capabilities)` returns `FEATURE_UNAVAILABLE` for hosted web sessions and whenever `LOCALCHAT_DISCOVERY_ENABLED` is off, and `lan_discovery_for` hands those contexts the no-op adapter.
+
+## Nearby sessions in LocalChat TUI
+
+`apps/localchat-tui/src/nearby.rs` wraps a `LanDiscovery` adapter in `Nearby`. `AppSettings::nearby` takes a `NearbySettings` with the adapter, this device's address on the current LAN, the `LocalSubnet`, and a clock. The app offers Nearby sessions only when an adapter is supplied, `LOCALCHAT_DISCOVERY_ENABLED=true`, and the address is inside the subnet; otherwise the feature stays "not available in this version". `main.rs` supplies `MdnsLanDiscovery` with the interface address, its `LocalSubnet`, and the system clock when `LOCALCHAT_DISCOVERY_ENABLED=true` and `current_lan_interface` finds an interface; otherwise it passes `nearby: None`. The app tests use `InMemoryLanDiscovery`.
+
+When the feature is available:
+
+- <kbd>N</kbd> on the start screen opens the Nearby sessions screen (`Screen::Nearby`). Opening it does not start discovery. <kbd>O</kbd> there, or <kbd>Ctrl</kbd>+<kbd>N</kbd> in a session, emits `TuiEffect::SetNearbySessions`; the app calls `start` or `stop` and reports the result with `TuiModel::set_discovery`. The screen and the Participants pane show `Nearby sessions: on` or `off`.
+- While on, a session this device hosts is advertised with the host's display name as the label, refreshed every 5 seconds with a 15-second lifetime, and withdrawn when the server stops or discovery is turned off. A server bound to loopback is not advertised, because only this device could join it; the status line says so.
+- <kbd>R</kbd> and the 5-second refresh browse the adapter. The app checks every record again with `DiscoveryFilter`, drops its own advertisement, and passes `NearbySession` entries to `TuiModel::set_nearby_sessions`. `NearbyList` in `skeleton-tui` also drops entries that are not local network sessions, keeps one entry per host address, holds at most 64, and is cleared when discovery turns off.
+- <kbd>Enter</kbd> on an entry opens the Join session form with the host address filled in and the PIN focused. The join then follows the normal flow: `session.join` with the PIN, and the host approves or rejects the request.
+
 ## Inside `skeleton-tui`
 
 `TuiModel` holds all terminal state: the display-name screen, Join session form, connection state, the session's canonical presence, bounded chat history with a scroll anchor, the message field, Tic-tac-toe view state, and the status line. `keymap::map_key` turns crossterm key events into `TuiAction` values. The model reduces actions, server events, and connection reports, and returns `TuiEffect` values. The application performs those effects: networking, the local server, secure random names, and saving the display name. `render` draws the model; the layout depends only on the frame size.
 
-The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on.
+The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on, and turns Nearby sessions on only when it has a discovery adapter (see above).
 
 ## Inside `skeleton-web`
 

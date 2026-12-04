@@ -349,13 +349,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate canonical event sequences, run each adapter independently, normalize interface-specific state, and compare logical outcomes.
     - **Validates: Requirements 2.7, 2.8, 17.10**
 
-- [ ] 14. Implement the gated TUI-only LAN discovery capability
-  - [ ] 14.1 Implement the shared discovery abstraction and safe record filtering
+- [x] 14. Implement the gated TUI-only LAN discovery capability
+  - [x] 14.1 Implement the shared discovery abstraction and safe record filtering
     - Add no-op and in-memory adapters, short-lived realm-tagged records, current-LAN filtering, lifecycle control, and typed unavailable outcomes for unsupported or hosted contexts.
-    - Do not add a concrete external discovery crate without separate approval.
+    - Add no concrete external discovery crate in this task. The mDNS crates (`mdns-sd`, `if-addrs`) are now approved and are added and implemented by Task 14.5.
     - _Requirements: 2.2, 10.2, 10.5, 10.6, 10.7_
 
-  - [ ] 14.2 Integrate explicit opt-in Nearby sessions into LocalChat TUI
+  - [x] 14.2 Integrate explicit opt-in Nearby sessions into LocalChat TUI
     - Add keyboard activation, on/off status, advertisement/listing controls, result filtering, and selection through the existing host-approved pending join flow.
     - Keep discovery absent from LocalChat Web.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.7_
@@ -368,6 +368,22 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
   - [ ]* 14.4 Add deterministic discovery integration tests
     - Test explicit activation, status display, record expiry, hosted/off-LAN rejection, host approval, and Web unavailability without real multicast or LAN timing.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 17.15_
+
+  - [x] 14.5 Implement the concrete mDNS LAN discovery adapter
+    - Add `mdns-sd` 0.22.1 and `if-addrs` 0.15.0 as workspace dependencies in the root `Cargo.toml`, referenced only from `crates/skeleton-server/Cargo.toml`, with only the needed features (prefer `default-features = false`). Verify feature names and APIs against docs.rs before coding. Do not add either crate to LocalChat Web or any other crate.
+    - Implement `MdnsLanDiscovery` for `LanDiscovery` in `crates/skeleton-server/src/discovery/mdns.rs` and export it from `discovery/mod.rs`. Use service type `_localchat._tcp.local.`; derive the instance name and mDNS host name from the record's random `DiscoveryId`, never from the device hostname, user account, or hardware identifiers. Publish TXT properties for protocol version, `realm=local_network`, the sanitized session label, and the host-approval flag only. Update the `discovery/mod.rs` module docs that say no concrete protocol is approved.
+    - Implement current-LAN interface selection with `if-addrs` as a pure function over the interface list: pick a non-loopback IPv4 interface whose address and netmask build a valid `LocalSubnet`; return none when no such interface exists. Restrict the daemon to the selected interface and never advertise on loopback.
+    - Implement pure, unit-testable translation from a resolved service to `DiscoveryRecord`: bound TXT key and value sizes, reject an unknown or missing protocol version, reject any realm other than `local_network`, sanitize the label with `SanitizedLabel::parse`, require the address inside the current `LocalSubnet`, and assign an expiry no longer than `MAX_RECORD_LIFETIME`. Cap browse results at `MAX_BROWSE_RESULTS` and pass them through the existing `DiscoveryFilter`.
+    - Implement the lifecycle: construction opens no socket; `start` runs only after explicit user activation; `stop` unregisters every advertisement, stops browsing, and shuts down the daemon; no background thread outlives discovery being off or the application quitting. Drain the daemon's blocking channel off the Tokio worker threads. Log through `tracing` only, never including PINs or message content.
+    - Wire the adapter in `apps/localchat-tui/src/main.rs`: when `LOCALCHAT_DISCOVERY_ENABLED=true` and a current-LAN interface exists, pass `NearbySettings` with `MdnsLanDiscovery`, the interface address, its `LocalSubnet`, and the system clock; otherwise keep `nearby: None` so the existing "Nearby sessions is not available in this version." message stays. Replace the comment saying no protocol is approved.
+    - Add unit tests for interface selection (loopback-only, no IPv4, valid LAN), TXT encoding then translation as a round trip, and translation rejections (oversized TXT data, missing or unknown version, wrong realm, invalid label, off-LAN address, lifetime bound), plus a check that LocalChat Web's manifest does not depend on `mdns-sd` or `if-addrs`.
+    - Update `docs/content/user-manual/creating-and-joining.md`, `docs/content/user-manual/localchat-tui.md`, `docs/content/developer-guide/architecture.md`, and the Nearby sessions mentions in `docs/content/user-manual/getting-started.md` and `docs/content/user-manual/troubleshooting.md`: remove the "(planned)" and "not available in this version" markers only for behavior this task implements, document the `LOCALCHAT_DISCOVERY_ENABLED=true` requirement and the current-LAN interface requirement, and keep the markers for anything not implemented.
+    - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 10.10_
+
+  - [ ]* 14.6 Add an ignored real-network mDNS smoke test
+    - Add an `#[ignore]` test that starts two `MdnsLanDiscovery` instances on the selected current-LAN interface, advertises one record, browses it from the other, and verifies that `stop` withdraws it.
+    - Keep it out of `cargo test --workspace`; document how to run it with `cargo test -p skeleton-server -- --ignored`.
+    - _Requirements: 10.2, 10.9, 10.10_
 
 - [ ] 15. Implement optional file-transfer domain authorization
   - [ ] 15.1 Implement the enabled transfer consent and token state machine
@@ -494,7 +510,7 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 
 - Tasks marked with `*` are optional test tasks and may be skipped for a faster implementation pass. Required implementation tasks are never marked with `*`.
 - Tasks 15 through 17 form the optional file-transfer capability. Skip that entire capability when file transfer is not selected; Task 5 still keeps the shared protocol compatible and returns a typed unavailable result.
-- Task 14 is gated until both products pass the core capability checkpoint. A concrete external LAN-discovery crate requires separate approval; the planned abstraction, filtering, and opt-in UI do not assume one.
+- Task 14 is gated until both products pass the core capability checkpoint. The mDNS / DNS-SD crates `mdns-sd` 0.22.1 and `if-addrs` 0.15.0 are approved for the concrete LAN-discovery adapter, which Task 14.5 adds and implements; Tasks 14.1 and 14.2 built the abstraction, filtering, and opt-in UI without assuming a crate. Task 14.5 also updates the Nearby sessions availability statements in the documentation, as an exception to the documentation-prose note below, so no page calls an implemented feature planned.
 - Tasks 8 and 9 are independent work streams after Task 7. Tasks 11.1 and 11.2 are likewise independent after Task 10. Neither application imports, builds, tests, or waits on the other.
 - Task 13 is a post-development review implemented as automated fixture, parity, terminology, and dependency checks after both application streams complete.
 - Task 20 creates configuration only after the local-first gate and required approval. It does not deploy to a live service.
@@ -530,13 +546,15 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     { "id": 21, "tasks": ["13.1", "13.2", "14.1", "15.1"] },
     { "id": 22, "tasks": ["13.3", "13.4", "14.2", "15.2", "15.3", "15.4", "16.1"] },
     { "id": 23, "tasks": ["14.3", "14.4", "16.2", "16.3", "16.4"] },
-    { "id": 24, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
-    { "id": 25, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
-    { "id": 26, "tasks": ["18.3"] },
-    { "id": 27, "tasks": ["19"] },
-    { "id": 28, "tasks": ["20.1"] },
-    { "id": 29, "tasks": ["20.2"] },
-    { "id": 30, "tasks": ["21"] }
+    { "id": 24, "tasks": ["14.5"] },
+    { "id": 25, "tasks": ["14.6"] },
+    { "id": 26, "tasks": ["16.5", "16.6", "16.7", "16.8", "17.1", "17.2"] },
+    { "id": 27, "tasks": ["17.3", "17.4", "18.1", "18.2"] },
+    { "id": 28, "tasks": ["18.3"] },
+    { "id": 29, "tasks": ["19"] },
+    { "id": 30, "tasks": ["20.1"] },
+    { "id": 31, "tasks": ["20.2"] },
+    { "id": 32, "tasks": ["21"] }
   ]
 }
 ```

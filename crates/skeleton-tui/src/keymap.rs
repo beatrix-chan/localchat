@@ -67,6 +67,15 @@ pub fn map_key(model: &TuiModel, key: KeyEvent) -> Option<TuiAction> {
             }
             _ => editing_key(key, control),
         },
+        Screen::Nearby => match key.code {
+            KeyCode::Char('o' | 'O') if !control => Some(TuiAction::ToggleNearbySessions),
+            KeyCode::Char('r' | 'R') if !control => Some(TuiAction::RefreshNearbySessions),
+            KeyCode::Up => Some(TuiAction::SelectPrevious),
+            KeyCode::Down => Some(TuiAction::SelectNext),
+            KeyCode::Enter => Some(TuiAction::Submit),
+            KeyCode::Esc => Some(TuiAction::Back),
+            _ => None,
+        },
         Screen::Waiting(_) => match key.code {
             KeyCode::Esc => Some(TuiAction::Back),
             _ => None,
@@ -126,7 +135,7 @@ fn session_key(model: &TuiModel, key: KeyEvent, control: bool) -> Option<TuiActi
         let action = match key.code {
             KeyCode::Char('g' | 'G') => Some(TuiAction::TicTacToe),
             KeyCode::Char('f' | 'F') => Some(TuiAction::Files),
-            KeyCode::Char('n' | 'N') => Some(TuiAction::NearbySessions),
+            KeyCode::Char('n' | 'N') => Some(TuiAction::ToggleNearbySessions),
             KeyCode::Char('l' | 'L') => Some(TuiAction::LeaveSession),
             KeyCode::Char('e' | 'E') => Some(TuiAction::EndSession),
             KeyCode::Char('p' | 'P') => Some(TuiAction::ShowParticipants),

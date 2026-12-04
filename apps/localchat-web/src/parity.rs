@@ -296,3 +296,18 @@ fn the_application_does_not_depend_on_the_terminal_product() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn the_application_does_not_depend_on_the_mdns_adapter_crates() -> TestResult {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml"))?;
+    let dependencies = manifest_dependencies(&manifest);
+    assert!(!dependencies.is_empty(), "the manifest should be parsed");
+    for crate_name in ["mdns-sd", "if-addrs"] {
+        assert!(
+            !dependencies.iter().any(|name| name == crate_name),
+            "LocalChat Web must not depend on {crate_name}"
+        );
+    }
+    Ok(())
+}

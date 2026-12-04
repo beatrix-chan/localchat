@@ -68,6 +68,10 @@
 //! | `session.created` | info | `session_id` |
 //! | `session.ended` | info | `session_id`, `end_reason` |
 //! | `transition.undeliverable` | warn | `session_id`, `count`, `error_code` |
+//! | `discovery.started` | info | |
+//! | `discovery.stopped` | info | |
+//! | `discovery.failed` | warn | |
+//! | `discovery.discarded` | debug | |
 //!
 //! # Exclusions
 //!
@@ -530,4 +534,49 @@ pub(crate) fn events_undeliverable(realm: Realm, session: &SessionId, errors: &[
         error_code = first.code().as_str(),
         "dropped events that could not be framed"
     );
+}
+
+/// A step of the mDNS LAN discovery adapter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DiscoveryStep {
+    /// The user turned Nearby sessions on and the daemon started.
+    Started,
+    /// Nearby sessions was turned off and the daemon shut down.
+    Stopped,
+    /// The daemon, an advertisement, or the browse thread failed.
+    Failed,
+    /// A resolved service failed validation and was discarded.
+    Discarded,
+}
+
+/// The mDNS LAN discovery adapter changed state or discarded input. Records
+/// no addresses, names, labels, or daemon error text.
+pub(crate) fn lan_discovery(step: DiscoveryStep) {
+    let realm = Realm::LocalNetwork.as_str();
+    match step {
+        DiscoveryStep::Started => tracing::info!(
+            target: TARGET,
+            kind = "discovery.started",
+            realm,
+            "LAN discovery started"
+        ),
+        DiscoveryStep::Stopped => tracing::info!(
+            target: TARGET,
+            kind = "discovery.stopped",
+            realm,
+            "LAN discovery stopped"
+        ),
+        DiscoveryStep::Failed => tracing::warn!(
+            target: TARGET,
+            kind = "discovery.failed",
+            realm,
+            "LAN discovery failed"
+        ),
+        DiscoveryStep::Discarded => tracing::debug!(
+            target: TARGET,
+            kind = "discovery.discarded",
+            realm,
+            "discarded a LAN discovery advertisement"
+        ),
+    }
 }

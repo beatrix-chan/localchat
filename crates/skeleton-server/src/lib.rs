@@ -3,6 +3,7 @@
 pub mod clock;
 pub mod config;
 pub mod diagnostics;
+pub mod discovery;
 pub mod random;
 pub mod registry;
 mod server;
@@ -17,6 +18,10 @@ pub use clock::{MonotonicClock, SystemMonotonicClock};
 pub use config::{
     AllowedHostNames, DeploymentMode, PathConfig, PublicUrl, SecurityLimits, ValidatedConfig,
     WebOrigin,
+};
+pub use discovery::{
+    lan_discovery_for, require_lan_discovery, DiscoveryError, DiscoveryRecord, DiscoveryStatus,
+    LanDiscovery, NoopLanDiscovery,
 };
 pub use random::OsRandomSource;
 pub use registry::{

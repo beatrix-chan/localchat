@@ -58,12 +58,13 @@ pub struct HelpSection {
     pub items: Vec<HelpItem>,
 }
 
-const SHORTCUT_CONTEXTS: [ShortcutContext; 11] = [
+const SHORTCUT_CONTEXTS: [ShortcutContext; 12] = [
     ShortcutContext::Everywhere,
     ShortcutContext::NameReview,
     ShortcutContext::NameEditing,
     ShortcutContext::Home,
     ShortcutContext::JoinForm,
+    ShortcutContext::Nearby,
     ShortcutContext::Waiting,
     ShortcutContext::Session,
     ShortcutContext::Participants,
@@ -112,8 +113,10 @@ pub fn help_sections(context: &HelpContext) -> Vec<HelpSection> {
             Feature::NearbySessions,
             context.nearby_sessions,
             vec![
-                text("Nearby sessions lists local network sessions advertised on your current network. It stays off until you turn it on."),
-                text("It never lists hosted web sessions or sessions outside your network. Joining a nearby session still needs host approval."),
+                text("Nearby sessions lists local network sessions advertised on your current network. It stays off until you turn it on, and the Participants pane shows whether it is on or off."),
+                text("Press N on the start screen to open Nearby sessions, then O to turn it on or off. In a session, Ctrl+N turns it on or off. While it is on, a session you host is advertised to nearby devices, unless only this device can join it."),
+                text("Press R to refresh the list. Select a session and press Enter to open Join session with its address filled in. You still enter the PIN, and the host still approves your request."),
+                text("It never lists hosted web sessions or sessions outside your network. Advertisements hold no PIN, messages, or participant list."),
             ],
         ),
         HelpSection {
