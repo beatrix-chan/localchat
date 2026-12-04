@@ -15,6 +15,7 @@ mod event;
 pub mod game;
 pub mod identity;
 pub mod presence;
+pub mod reference;
 pub mod session;
 pub mod system;
 pub mod transfer;
