@@ -578,7 +578,7 @@ The Web binary composes `Realm::HostedWeb`, `skeleton-core`, `skeleton-server`, 
 
 ### Documentation system
 
-TUI help is native Ratatui content embedded as structured application help data and available offline. Zola source remains under `docs/`; `zola build --root docs --output-dir apps/localchat-web/public/docs` produces static output. Rocket mounts generated files at `/docs` without embedding them in the live application UI.
+TUI help is native Ratatui content embedded as structured application help data and available offline. Zola source remains under `docs/`; running `zola build --output-dir ../apps/localchat-web/public/docs --force` from `docs/` produces static output in `apps/localchat-web/public/docs`. Rocket mounts generated files at `/docs` without embedding them in the live application UI.
 
 Protocol documentation is generated or checked against a Core-maintained event catalog so every event records direction, fields, errors, and an example. Documentation changes accompany implemented behavior. Planned capabilities are labeled planned or omitted from available-feature instructions.
 
@@ -1208,8 +1208,8 @@ Property 37 is executed in this post-development review harness with generated c
 
 #### Documentation and declaration checks
 
-- `zola check --root docs` validates content and links where the environment permits network checks.
-- `zola build --root docs --output-dir apps/localchat-web/public/docs` verifies the required output path in build/CI, not during unit tests.
+- `zola check`, run from `docs/`, validates content and links where the environment permits network checks.
+- `zola build --output-dir ../apps/localchat-web/public/docs --force`, run from `docs/`, verifies the required output path in build/CI, not during unit tests.
 - An event-catalog parity test checks that each implemented protocol event has direction, fields, errors, and a JSON example in developer documentation.
 - A feature-inventory check prevents planned functionality from being described as available.
 - Declaration checks compare the substantive LocalSend reference table and status between root and documentation copies.
@@ -1234,8 +1234,9 @@ Once implementation exists, completion requires these non-interactive checks:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-zola check --root docs
-zola build --root docs --output-dir apps/localchat-web/public/docs
+cd docs
+zola check
+zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
 This design phase does not run those commands because no Rust workspace or application code has been initialized and the requested scope is `design.md` only.

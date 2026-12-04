@@ -107,9 +107,13 @@ The binaries are `target/release/localchat-tui` and `target/release/localchat-we
 
 ## Docs
 
+Run Zola from `docs/`, where `zola.toml` lives:
+
 ```sh
-zola serve --root docs
-zola build --root docs --output-dir <some-folder>
+cd docs
+zola serve
+zola check
+zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
-The planned build output is `apps/localchat-web/public/docs`. That folder does not exist and the web app does not serve it yet *(planned)*.
+The build writes into `apps/localchat-web/public/docs`, which LocalChat Web serves at `/docs/`.

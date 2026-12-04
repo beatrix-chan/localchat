@@ -1,0 +1,56 @@
+# Render Blueprint for the LocalChat Web public demo.
+#
+# Only apps/localchat-web is deployed. LocalChat TUI is never deployed here.
+# Hosted web sessions are separate from local network sessions. This service
+# does not discover, connect to, or relay messages to sessions running on
+# your local network.
+#
+# rootDir is the repository root because localchat-web depends on the shared
+# workspace crates in crates/.
+#
+# The build downloads a pinned Zola release into .render/zola (not a system
+# path), checks its SHA-256 against the digest GitHub publishes for the
+# release asset, builds the documentation site into
+# apps/localchat-web/public/docs, and then builds the web binary. The
+# protocol event catalog is committed and checked by tests, so it is not
+# regenerated here.
+services:
+  - type: web
+    name: localchat-web
+    runtime: rust
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: >-
+      mkdir -p .render/zola &&
+      curl -fsSL -o .render/zola/zola.tar.gz
+      https://github.com/getzola/zola/releases/download/v0.23.6/zola-v0.23.6-x86_64-unknown-linux-gnu.tar.gz &&
+      echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  .render/zola/zola.tar.gz"
+      | sha256sum -c - &&
+      tar -xzf .render/zola/zola.tar.gz -C .render/zola &&
+      (cd docs && ../.render/zola/zola build --output-dir ../apps/localchat-web/public/docs --force) &&
+      cargo build --release -p localchat-web
+    startCommand: ./target/release/localchat-web
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - apps/localchat-web/**
+        - crates/**
+        - docs/**
+        - Cargo.toml
+        - Cargo.lock
+        - render.yaml
+    envVars:
+      - key: LOCALCHAT_ENV
+        value: demo
+      - key: LOCALCHAT_BIND_ADDR
+        value: 0.0.0.0
+      # Required in hosted mode: the service's public https URL, for example
+      # its onrender.com address. Entered in the Render Dashboard.
+      - key: LOCALCHAT_PUBLIC_URL
+        sync: false
+      - key: LOCALCHAT_DISCOVERY_ENABLED
+        value: "false"
+      - key: LOCALCHAT_PUBLIC_SESSIONS_ENABLED
+        value: "false"
+      - key: LOCALCHAT_FILE_TRANSFER_ENABLED
+        value: "false"

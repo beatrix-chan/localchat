@@ -56,7 +56,7 @@ docs/
 Build the site into the LocalChat Web static-assets directory:
 
 ```bash
-zola build --root docs --output-dir apps/localchat-web/public/docs
+cd docs && zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
 Serve the generated output through Rocket:
@@ -87,7 +87,7 @@ base_url = "https://localchat-web.onrender.com/docs/"
 For local development, use:
 
 ```bash
-zola serve --root docs --base-url http://127.0.0.1:8787/docs/
+cd docs && zola serve --base-url http://127.0.0.1:8787/docs/
 ```
 
 ### User manual
@@ -135,7 +135,7 @@ It must include:
 - Keep user documentation practical and task-oriented
 - Keep developer documentation accurate to the current implementation
 - Update documentation whenever protocol events, commands, UI behavior, or setup steps change
-- Do not document unimplemented features as available
+- Do not document unimplemented features as available. On user-manual pages and the front page, every line that names a planned feature must mark it planned on that same line, preferably with `*(planned)*` (`not available`, `not yet`, `not set up`, and `not deployed` also pass). `FEATURE_INVENTORY` in `crates/skeleton-core/src/parity/documentation.rs` enforces this
 - Include runnable command examples
 - Include a protocol example for every new event type
 - Build the documentation site with Zola

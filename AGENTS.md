@@ -259,10 +259,10 @@ cargo run -p localchat-web
 cargo build --release --workspace
 
 # Serve documentation locally
-zola serve --root docs
+cd docs && zola serve
 
-# Build documentation site
-zola build --root docs
+# Build documentation site (run from docs/, where zola.toml lives)
+cd docs && zola build --output-dir ../apps/localchat-web/public/docs --force
 ```
 
 If commands are not yet configured, create them rather than inventing incompatible alternatives.
@@ -319,7 +319,7 @@ Consider a task complete only when:
 - Keep documentation synchronized with implemented behavior
 - Consult MCP-accessible documentation before implementing unfamiliar APIs
 - Run formatting, clippy, and tests before declaring work complete
-- Maintain `/DECLARATION.md` and `/docs/DECLARATION.md`
+- Maintain `/DECLARATION.md` and `/docs/content/legal/DECLARATION.md`
 - Update both declaration files whenever LocalSend material is referenced, adapted, or copied
 - Preserve LocalSend copyright, license, and attribution notices where required
 - Use precise language: distinguish inspiration, reference, adaptation, and copying
