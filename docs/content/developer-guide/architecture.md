@@ -14,7 +14,7 @@ weight = 1
 | `apps/localchat-tui` | Terminal app for local network sessions (depends on core, server, tui) | Built: display names, create, join, presence, chat, leave and end |
 | `apps/localchat-web` | Browser app for hosted web sessions (depends on core, server, web) | Built: display names, create, join, presence, chat, leave and end |
 
-The two apps do not depend on each other. Their session realms stay separate.
+The two apps do not depend on each other. Their session realms stay separate. For a guide to the terminal version, see [LocalChat TUI internals](@/developer-guide/tui.md).
 
 ## Inside `skeleton-core`
 
@@ -141,4 +141,4 @@ The Content Security Policy allows scripts and styles from the page origin and `
 
 ## Rules
 
-The server is the authority for sessions and games. Shared logic stays in `crates/`. Third-party crates used so far: `serde`, `serde_json`, `subtle`, `thiserror` (core); `getrandom`, `rocket`, `rocket_ws`, `tokio`, `tokio-util`, `tracing` (server); `ratatui`, with its re-exported `crossterm` backend (TUI); `thiserror` (web); `clap`, `tokio-tungstenite`, and `futures-util`, plus the workspace's `ratatui`, `rocket`, `tokio`, and `thiserror` (LocalChat TUI); the workspace's `rocket` and `thiserror` (LocalChat Web). `tokio-tungstenite` and `futures-util` are the versions `rocket_ws` already builds.
+The server is the authority for sessions and games. Shared logic stays in `crates/`. Third-party crates used so far: `serde`, `serde_json`, `subtle`, `thiserror` (core); `getrandom`, `rocket`, `rocket_ws`, `tokio`, `tokio-util`, `tracing`, `mdns-sd`, `if-addrs` (server); `ratatui`, with its re-exported `crossterm` backend (TUI); `thiserror` (web); `clap`, `tokio-tungstenite`, and `futures-util`, plus the workspace's `ratatui`, `rocket`, `tokio`, and `thiserror` (LocalChat TUI); the workspace's `rocket` and `thiserror` (LocalChat Web). `tokio-tungstenite` and `futures-util` are the versions `rocket_ws` already builds.
