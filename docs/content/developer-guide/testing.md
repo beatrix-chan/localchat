@@ -13,7 +13,7 @@ All tests are unit tests next to the code. Time, randomness, and the network are
 
 | Crate | Where | Covers |
 | --- | --- | --- |
-| `skeleton-core` | `authority/tests.rs`, `game/tests.rs`, `parity/tests.rs`, `protocol/codec/tests.rs`, `session/*_tests.rs`, `transfer/tests.rs` | Display names, protocol codec, sessions and PINs, presence, chat, tic-tac-toe, rate limits, transfer rules, the parity catalog, boundary scan, terminology checker, and documentation terminology |
+| `skeleton-core` | `authority/tests.rs`, `game/tests.rs`, `parity/tests.rs`, `parity/documentation/tests.rs`, `protocol/codec/tests.rs`, `session/*_tests.rs`, `transfer/tests.rs` | Display names, protocol codec, sessions and PINs, presence, chat, tic-tac-toe, rate limits, transfer rules, the parity catalog, boundary scan, terminology checker, documentation terminology, the feature inventory, and the LocalSend declarations |
 | `skeleton-server` | `tests.rs`, `config/tests.rs`, `config/hosts.rs`, `registry/tests.rs`, `supervisor/tests.rs`, `ws/tests.rs`, `ws/origin.rs`, `ws/host.rs`, `ws/policy.rs`, `config/origin.rs`, `diagnostics/tests.rs`, `discovery/tests.rs` | Configuration, Public_Origin, and `LOCALCHAT_ALLOWED_HOSTS`; registry; WebSocket routes and their Host and Origin checks, including refusals over a real socket that spend no budget; expiry and shutdown; redaction; discovery record filtering, expiry, adapter lifecycle, and hosted unavailability with the in-memory adapter |
 | `skeleton-tui` | `tests.rs` and module tests | Model reducers, key map, layout, rendering with Ratatui's `TestBackend`, and the Nearby sessions list and screen |
 | `localchat-tui` | `app/tests.rs`, `app/nearby_tests.rs`, `app/parity.rs`, and module tests | Command line, configuration overrides, name storage, host addresses, envelopes, logo loading, effect handling, Nearby sessions activation, advertising, and filtering, the parity catalog, rendered terminology, and no dependency on the browser product |
@@ -66,5 +66,22 @@ Each product collects its own surfaces:
 - **Documentation**: `skeleton-core`'s own parity tests read every Markdown file under `docs/content`.
 
 When a check fails, fix the product text or document that diverges. Change the approved list in `terminology.rs` only when the approved terminology itself changes.
+
+### Feature-inventory and declaration checks
+
+`crates/skeleton-core/src/parity/documentation.rs` holds two lists that the documentation must agree with. Run the checks with:
+
+```sh
+cargo test -p skeleton-core parity::documentation
+```
+
+`FEATURE_INVENTORY` names each capability, whether it is `Available` or `Planned`, and the lowercase phrases that identify it. `check_feature_inventory` reads every page under `docs/content` except the generated event catalog, ignoring front matter and code blocks, and matches phrases in any capitalization:
+
+- On user-manual pages and the front page, every paragraph (source line) that names a planned capability must also contain `planned`, `not available`, `not yet`, `not set up`, or `not deployed`. This is the convention: mark a planned capability as planned on the same line that names it, preferably with `*(planned)*`. A marker on a neighboring line or in a heading does not count. Developer-guide pages are exempt from this rule.
+- On every page, no sentence that names an available capability may contain `planned`. A sentence ends at `. ` or at the end of its line, so put a `*(planned)*` marker inside the sentence it applies to.
+
+When a capability becomes available, change its entry in the same change and remove its planned markers.
+
+`LOCALSEND_DECLARATION` is the substantive LocalSend declaration: its state (today `ConceptualInspirationOnly`) and the rows of the referenced-materials table. `check_declaration` requires `DECLARATION.md` and `docs/content/legal/DECLARATION.md` to each contain every statement the state requires, ignoring whitespace and apostrophe style, and a table whose rows equal the declared references. Headings and front matter may differ. Change the data and both files together, and only after the maintainer approves new LocalSend material.
 
 Not built yet *(planned)*: property tests (listed in the task plan but unchecked), LocalChat TUI and LocalChat Web integration suites, browser tests, upload tests. Before finishing a change run `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`.

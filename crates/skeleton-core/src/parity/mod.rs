@@ -14,9 +14,13 @@
 //!   product.
 //! - [`check_terminology`] checks the text one product shows against the
 //!   approved labels, hosting context, and isolation notice for its realm.
+//! - [`check_feature_inventory`] and [`check_declaration`] check the
+//!   documentation site against [`FEATURE_INVENTORY`] and both LocalSend
+//!   declaration files against [`LOCALSEND_DECLARATION`].
 
 mod boundary;
 mod catalog;
+mod documentation;
 mod outcome;
 mod terminology;
 
@@ -27,6 +31,12 @@ pub use boundary::{manifest_dependencies, scan_product_tree, BoundaryViolation};
 pub use catalog::{
     canonical_catalog, CanonicalCase, CatalogError, GUEST, GUEST_NAME, HOST, HOST_NAME,
     OTHER_SESSION, RENAMED_GUEST, SESSION,
+};
+pub use documentation::{
+    check_declaration, check_feature_inventory, gives_feature_instructions, Availability,
+    DeclarationFinding, DeclarationState, DeclaredReference, DocumentedFeature, FeatureFinding,
+    LocalSendDeclaration, DECLARATION_FILES, FEATURE_INVENTORY, LOCALSEND_DECLARATION,
+    PLANNED_MARKER, UNAVAILABLE_MARKERS,
 };
 pub use outcome::{
     compare, Alias, Mismatch, NormalizedConnection, NormalizedGame, NormalizedGameStatus,

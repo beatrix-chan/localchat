@@ -3,7 +3,7 @@ title = "Deployment"
 weight = 6
 +++
 
-Nothing is deployed. `render.yaml` does not exist yet *(planned)*.
+Nothing is deployed; deploying the Render public demo is planned. `render.yaml` at the repository root is its Render Blueprint: one `localchat-web` web service on the native Rust runtime with automatic deploys off. Its build downloads a pinned Zola release, checks its SHA-256, builds the documentation site into `apps/localchat-web/public/docs`, and then runs `cargo build --release -p localchat-web`. It sets `LOCALCHAT_ENV=demo`, `LOCALCHAT_BIND_ADDR=0.0.0.0`, and `false` for `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, and `LOCALCHAT_FILE_TRANSFER_ENABLED`, and checks health at `/healthz`.
 
 Plan (from `.kiro/steering/deployment.md`):
 
@@ -15,11 +15,11 @@ Plan (from `.kiro/steering/deployment.md`):
 
 Variables: `PORT`, `LOCALCHAT_ENV`, `LOCALCHAT_BIND_ADDR`, `LOCALCHAT_PUBLIC_URL`, `LOCALCHAT_ALLOWED_HOSTS` (local mode only), `LOCALCHAT_DISCOVERY_ENABLED`, `LOCALCHAT_PUBLIC_SESSIONS_ENABLED`, and the `LOCALCHAT_MAX_*` limits. `skeleton-server` validates them; the full list is in `crates/skeleton-server/src/config/keys.rs`. LocalChat TUI reads them for its embedded server, and LocalChat Web for its service. `RUST_LOG` is not read *(planned)*.
 
-LocalChat Web already supports hosted mode: with `LOCALCHAT_ENV=demo` it requires `PORT` and an `https` `LOCALCHAT_PUBLIC_URL`, binds `0.0.0.0`, keeps LAN discovery off, and applies the hosted limits. Create session works only with `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`. It does not serve `/docs/` yet *(planned)*.
+LocalChat Web already supports hosted mode: with `LOCALCHAT_ENV=demo` it requires `PORT` and an `https` `LOCALCHAT_PUBLIC_URL`, binds `0.0.0.0`, keeps LAN discovery off, and applies the hosted limits. Create session works only with `LOCALCHAT_PUBLIC_SESSIONS_ENABLED=true`. It serves the documentation site at `/docs/` from `apps/localchat-web/public/docs`; if that directory has not been built, `/docs/` answers 404.
 
-`LOCALCHAT_PUBLIC_URL` must be the service's public HTTPS URL, such as `https://localchat-web.onrender.com` (a placeholder until the service exists). Without it, startup fails with `invalid configuration value for LOCALCHAT_PUBLIC_URL: expected an https URL; required in hosted mode`. The server derives the Public_Origin from it (scheme, host, and port; the path is ignored), and in hosted mode accepts WebSocket upgrades only from that origin; every other upgrade gets `403 Forbidden`. See [Security](@/developer-guide/security.md). The future `render.yaml` must set this variable *(planned)*.
+`LOCALCHAT_PUBLIC_URL` must be the service's public HTTPS URL, such as `https://localchat-web.onrender.com` (a placeholder until the service exists). Without it, startup fails with `invalid configuration value for LOCALCHAT_PUBLIC_URL: expected an https URL; required in hosted mode`. The server derives the Public_Origin from it (scheme, host, and port; the path is ignored), and in hosted mode accepts WebSocket upgrades only from that origin; every other upgrade gets `403 Forbidden`. See [Security](@/developer-guide/security.md). `render.yaml` declares it with `sync: false`, so its value is entered in the Render Dashboard.
 
-`LOCALCHAT_ALLOWED_HOSTS` must stay unset in hosted mode. Hosted upgrades are authorized by the Public_Origin alone, so any non-blank value stops startup with `invalid configuration value for LOCALCHAT_ALLOWED_HOSTS: expected unset or blank in hosted mode`. The future `render.yaml` must not set it *(planned)*.
+`LOCALCHAT_ALLOWED_HOSTS` must stay unset in hosted mode. Hosted upgrades are authorized by the Public_Origin alone, so any non-blank value stops startup with `invalid configuration value for LOCALCHAT_ALLOWED_HOSTS: expected unset or blank in hosted mode`. `render.yaml` does not set it.
 
 ## LocalChat TUI as a local binary
 
