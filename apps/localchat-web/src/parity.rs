@@ -15,16 +15,26 @@
 //! - the page tells the reducer this product's realm, which is how the
 //!   other realm's snapshots are refused.
 //!
+//! The terminology check fetches the page and every script and stylesheet
+//! this service serves and checks the served text against the approved
+//! labels for hosted web sessions.
+//!
 //! Nothing here reads LocalChat TUI or its results.
 
-use crate::branding::{shell_options, REALM};
+use crate::assets::{APP_ENTRY_PATH, SHELL_MODULE_BASE, STYLESHEET_PATH};
+use crate::branding::{self, shell_options, REALM};
 use crate::web::build;
+use rocket::http::Status;
 use rocket::local::blocking::Client;
-use skeleton_core::parity::{canonical_catalog, manifest_dependencies, scan_product_tree};
+use skeleton_core::parity::{
+    canonical_catalog, check_terminology, manifest_dependencies, normalize_whitespace,
+    scan_product_tree, TerminologyProfile, TextSurface, HOSTED_WEB_SESSION, ISOLATION_NOTICE,
+    PUBLIC_DEMO, SHARED_LABELS,
+};
 use skeleton_core::protocol::session::SessionEvent;
 use skeleton_core::{EventType, ProtocolCodec, ServerDecodeOutcome, ServerEvent};
 use skeleton_server::{ServiceState, ValidatedConfig};
-use skeleton_web::{render_shell, shell_module};
+use skeleton_web::{render_shell, shell_module, SHELL_MODULES};
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::path::Path;
@@ -200,6 +210,54 @@ fn the_page_gives_the_reducer_this_products_realm() -> TestResult {
             assert_eq!(realm == REALM, !refused, "{}", case.name);
         }
     }
+    Ok(())
+}
+
+/// Fetches `path` from this service and returns it as a text surface.
+fn served(client: &Client, path: &str) -> Result<TextSurface, Box<dyn Error>> {
+    let response = client.get(path.to_owned()).dispatch();
+    assert_eq!(response.status(), Status::Ok, "{path}");
+    let body = response
+        .into_string()
+        .ok_or_else(|| format!("{path} has no body"))?;
+    Ok(TextSurface::new(path, body))
+}
+
+#[test]
+fn the_served_page_and_scripts_show_the_approved_terminology() -> TestResult {
+    let client = Client::tracked(build(config()?)?)?;
+    let mut paths = vec![
+        "/".to_owned(),
+        APP_ENTRY_PATH.to_owned(),
+        "/assets/app/names.js".to_owned(),
+        STYLESHEET_PATH.to_owned(),
+    ];
+    paths.extend(
+        SHELL_MODULES
+            .iter()
+            .map(|module| format!("{SHELL_MODULE_BASE}/{}", module.name())),
+    );
+    let surfaces = paths
+        .iter()
+        .map(|path| served(&client, path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let report = check_terminology(&TerminologyProfile::for_realm(REALM), &surfaces);
+    assert!(report.is_conforming(), "{report}");
+
+    // The page itself, not only a script, carries the hosting context,
+    // the Public demo label, and the verbatim notice.
+    let page = normalize_whitespace(&surfaces[0].text);
+    for label in [HOSTED_WEB_SESSION, PUBLIC_DEMO, ISOLATION_NOTICE] {
+        assert!(page.contains(label), "the page lacks {label}");
+    }
+    for label in SHARED_LABELS {
+        assert!(
+            page.contains(&format!(">{label}<")),
+            "the page lacks {label}"
+        );
+    }
+    assert_eq!(branding::ISOLATION_NOTICE, ISOLATION_NOTICE);
+    assert_eq!(branding::PUBLIC_DEMO, PUBLIC_DEMO);
     Ok(())
 }
 

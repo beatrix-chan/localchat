@@ -183,3 +183,185 @@ fn the_boundary_scan_finds_names_and_embeds_outside_the_product() -> TestResult 
     );
     Ok(())
 }
+
+mod terminology {
+    use super::super::{
+        ambiguous_labels, check_terminology, TerminologyFinding, TerminologyProfile, TextSurface,
+        ISOLATION_NOTICE, SHARED_LABELS,
+    };
+    use crate::Realm;
+    use std::error::Error;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn surface(text: &str) -> TextSurface {
+        TextSurface::new("fixture", text)
+    }
+
+    fn conforming_web_text() -> String {
+        format!(
+            "{} Hosted web session · Public demo\n{ISOLATION_NOTICE}",
+            SHARED_LABELS.join(" | ")
+        )
+    }
+
+    #[test]
+    fn conforming_text_passes_for_each_realm() {
+        let tui = format!(
+            "{} [N] Nearby sessions\nLocalChat TUI · Local network session",
+            SHARED_LABELS.join(" ")
+        );
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::LocalNetwork),
+            &[surface(&tui)],
+        );
+        assert!(report.is_conforming(), "{report}");
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(&conforming_web_text())],
+        );
+        assert!(report.is_conforming(), "{report}");
+    }
+
+    #[test]
+    fn missing_labels_and_notice_are_reported() {
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface("LocalChat Web Send Participants")],
+        );
+        let findings = &report.findings;
+        // `Chat` inside `LocalChat` is not the Chat label.
+        assert!(findings.contains(&TerminologyFinding::MissingLabel("Chat")));
+        assert!(findings.contains(&TerminologyFinding::MissingLabel("Public demo")));
+        assert!(findings.contains(&TerminologyFinding::MissingLabel("Hosted web session")));
+        assert!(findings.contains(&TerminologyFinding::MissingPhrase(ISOLATION_NOTICE)));
+        assert!(!findings.contains(&TerminologyFinding::MissingLabel("Send")));
+        // Labels keep their approved capitalization.
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(
+                &conforming_web_text().replace("Leave session", "leave Session"),
+            )],
+        );
+        assert_eq!(
+            report.findings,
+            [TerminologyFinding::MissingLabel("Leave session")]
+        );
+    }
+
+    #[test]
+    fn ambiguous_realm_labels_are_rejected_in_any_form() {
+        for text in [
+            "Join a local session",
+            "Cloud Sessions are not supported",
+            "a REMOTE\n   session",
+        ] {
+            assert_eq!(ambiguous_labels(text).len(), 1, "{text}");
+        }
+        for text in [
+            "local network session",
+            "hosted web sessions",
+            "glocal session",
+            "LocalSession",
+        ] {
+            assert!(ambiguous_labels(text).is_empty(), "{text}");
+        }
+        let text = format!("{} The local session ended.", conforming_web_text());
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(&text)],
+        );
+        assert!(matches!(
+            report.findings.as_slice(),
+            [TerminologyFinding::AmbiguousLabel { excerpt, .. }] if excerpt.contains("local session")
+        ));
+    }
+
+    #[test]
+    fn each_product_rejects_the_other_products_labels() {
+        let tui = format!(
+            "{} Nearby sessions Local network session Public demo",
+            SHARED_LABELS.join(" ")
+        );
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::LocalNetwork),
+            &[surface(&tui)],
+        );
+        assert!(matches!(
+            report.findings.as_slice(),
+            [TerminologyFinding::ForbiddenLabel {
+                label: "Public demo",
+                ..
+            }]
+        ));
+        let web = format!("{} nearby sessions", conforming_web_text());
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(&web)],
+        );
+        assert!(matches!(
+            report.findings.as_slice(),
+            [TerminologyFinding::ForbiddenLabel {
+                label: "Nearby sessions",
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn a_reworded_isolation_notice_is_rejected_even_beside_the_verbatim_one() {
+        let altered = ISOLATION_NOTICE.replace("are separate", "are separated");
+        let text = format!("{}\n{altered}", conforming_web_text());
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(&text)],
+        );
+        assert!(matches!(
+            report.findings.as_slice(),
+            [TerminologyFinding::AlteredIsolationNotice { .. }]
+        ));
+        // Wrapping does not alter the notice.
+        let wrapped = conforming_web_text().replace(" This service", "\n  This service");
+        let report = check_terminology(
+            &TerminologyProfile::for_realm(Realm::HostedWeb),
+            &[surface(&wrapped)],
+        );
+        assert!(report.is_conforming(), "{report}");
+    }
+
+    fn markdown_files(directory: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        for entry in fs::read_dir(directory)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                markdown_files(&path, files)?;
+            } else if path.extension().is_some_and(|extension| extension == "md") {
+                files.push(path);
+            }
+        }
+        Ok(())
+    }
+
+    /// The documentation site describes both products, so it is checked
+    /// here, outside both product suites.
+    #[test]
+    fn the_documentation_site_uses_the_approved_realm_terminology() -> Result<(), Box<dyn Error>> {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/content");
+        let mut files = Vec::new();
+        markdown_files(&content, &mut files)?;
+        files.sort();
+        assert!(!files.is_empty(), "no documentation under {content:?}");
+        let surfaces = files
+            .iter()
+            .map(|path| {
+                let name = path.strip_prefix(&content).unwrap_or(path);
+                Ok(TextSurface::new(
+                    name.to_string_lossy(),
+                    fs::read_to_string(path)?,
+                ))
+            })
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let report = check_terminology(&TerminologyProfile::documentation(), &surfaces);
+        assert!(report.is_conforming(), "{report}");
+        Ok(())
+    }
+}
