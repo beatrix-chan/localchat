@@ -390,9 +390,9 @@ This document defines the complete LocalChat project foundation and its two prod
 11. WHEN the Render service restarts, THE LocalChat_Web SHALL restore no Hosted_Web_Sessions, Chat_History, Participant data, Game_State, or uploaded files.
 12. THE Public_Demo SHALL identify hosted communication as ephemeral and separate from Local_Network_Sessions.
 13. THE Public_Demo SHOULD prefer the daisyUI 5 stylesheet and Tailwind CSS 4 browser runtime from jsDelivr, but SHALL permit a simpler CDN integration or plain application CSS when required for reliable loading and compatibility, without adding Node or changing the repository-root Rust and Zola deployment build.
-14. WHERE Hosted_Mode is active and `LOCALCHAT_TRUSTED_PROXY` is enabled, THE Shared_Server SHALL take the client IP address from the rightmost untrusted hop of the `X-Forwarded-For` header supplied by Render's proxy.
-15. IF `LOCALCHAT_TRUSTED_PROXY` is enabled and the `X-Forwarded-For` header is missing or contains no valid untrusted hop, THEN THE Shared_Server SHALL use the socket peer address as the client IP address.
-16. WHERE Local_Mode is active, or `LOCALCHAT_TRUSTED_PROXY` is absent or disabled, THE Shared_Server SHALL use the socket peer address as the client IP address and ignore `X-Forwarded-For` and other forwarding headers.
+14. WHERE Hosted_Mode is active and `LOCALCHAT_TRUSTED_PROXY_HOPS` is set to a hop count N from 1 through 4, THE Shared_Server SHALL take the client IP address from the Nth entry, counted from the right, of the `X-Forwarded-For` entries supplied by Render's proxy, reading multiple header values as one comma-joined list in request order.
+15. IF `LOCALCHAT_TRUSTED_PROXY_HOPS` is set to N greater than 0 and the `X-Forwarded-For` list has fewer than N entries or its Nth entry from the right is not a valid IP address, THEN THE Shared_Server SHALL use the socket peer address as the client IP address.
+16. WHERE Local_Mode is active, or `LOCALCHAT_TRUSTED_PROXY_HOPS` is absent or `0`, THE Shared_Server SHALL use the socket peer address as the client IP address and ignore `X-Forwarded-For` and other forwarding headers; IF `LOCALCHAT_TRUSTED_PROXY_HOPS` is not an integer from 0 through 4, or is greater than 0 in Local_Mode, THEN THE Shared_Server SHALL refuse to start with a field-specific configuration error naming the key.
 17. THE Rate_Limiter SHALL key requester-scoped limits by the client IP address selected under criteria 14 through 16.
 
 ### Requirement 19: Configuration and network defaults

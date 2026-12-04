@@ -484,14 +484,14 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 - [x] 19. Checkpoint - Verify local-first release readiness
   - Ensure formatting, clippy, workspace tests, deterministic product suites, documentation checks, and the selected capability suites pass before Render configuration work, ask the user if questions arise.
 
-- [ ] 20. Add gated Render Public Demo configuration
-  - [ ] 20.1 Implement hosted-mode startup and deployment configuration
+- [x] 20. Add gated Render Public Demo configuration
+  - [x] 20.1 Implement hosted-mode startup and deployment configuration
     - After separate approval to create or change `render.yaml`, configure repository-root builds for LocalChat Web and Zola, start only LocalChat Web, bind to `0.0.0.0`, read `PORT`, disable discovery, and require explicit public-session enablement.
     - Set `LOCALCHAT_PUBLIC_URL` in `render.yaml` to the Public Demo's HTTPS URL, because hosted mode does not start without it and uses its Public_Origin to authorize WebSocket upgrades.
     - Do not deploy the TUI, add Docker, or perform a live deployment.
-    - In hosted mode with `LOCALCHAT_TRUSTED_PROXY=true`, read the client IP from the rightmost untrusted hop of Render's `X-Forwarded-For` header, falling back to the socket address when the header is missing or has no valid entry. With the setting absent or off, and always in local mode, use the socket address and ignore forwarding headers. The setting defaults to off, and `true` is rejected in local mode with a field-specific configuration error.
+    - In hosted mode with `LOCALCHAT_TRUSTED_PROXY_HOPS=N` (N from 1 through 4, the number of proxies Render adds), read the client IP from the Nth `X-Forwarded-For` entry counted from the right, treating multiple header values as one comma-joined list in request order. Fall back to the socket address when there are fewer than N entries or the Nth entry is not a valid IP. With the setting unset or `0`, and always in local mode, use the socket address and ignore forwarding headers. Reject a non-integer or a value above 4, and any value above 0 in local mode, with a field-specific configuration error naming the key.
     - Key the WebSocket-connection, session-creation, PIN-attempt, and join rate-limit scopes by that client IP.
-    - Before turning the setting on, confirm on a non-production Render service how many `X-Forwarded-For` entries Render's proxy appends; Render's documentation does not state this.
+    - Leave `LOCALCHAT_TRUSTED_PROXY_HOPS` unset in `render.yaml`; set N only after logging `X-Forwarded-For` on a non-production Render service.
     - _Requirements: 14.3, 18.1, 18.5, 18.6, 18.7, 18.9, 18.10, 18.14, 18.15, 18.16, 18.17, 19.8, 20.7_
 
   - [ ]* 20.2 Add hosted-mode configuration and restart tests
@@ -499,8 +499,9 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Verify that hosted mode refuses to start when `LOCALCHAT_ALLOWED_HOSTS` is set, with an error naming the key, and that hosted upgrades do not apply the local-mode Host allowlist.
     - Verify that hosted mode applies a strict session-creation limit and that an over-limit `session.create` returns a typed limit error and creates no session.
     - Verify that hosted mode applies a strict total session cap (`LOCALCHAT_MAX_SESSIONS`) and that `session.create` at the cap returns `CAPACITY_EXCEEDED` and creates no session.
-    - Verify that spoofed `X-Forwarded-For` headers are ignored, and rate-limit scopes use the socket address, when `LOCALCHAT_TRUSTED_PROXY` is off and always in local mode.
-    - Verify that with the setting on, client-supplied entries left of the rightmost untrusted hop cannot change the rate-limit scope, and a missing or malformed header falls back to the socket address.
+    - Verify that spoofed `X-Forwarded-For` headers are ignored, and rate-limit scopes use the socket address, when `LOCALCHAT_TRUSTED_PROXY_HOPS` is unset or `0` and always in local mode.
+    - Verify that with N = 1 and N = 2, the Nth entry from the right is chosen even when spoofed entries precede it, and that too few entries or a malformed Nth entry falls back to the socket address.
+    - Verify that the hop count defaults to off, accepts `0` through `4`, and rejects `5`, non-integers, and any value above 0 in local mode with an error naming the key.
     - _Requirements: 14.1, 14.3, 14.4, 14.12, 14.13, 14.17, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7, 18.8, 18.11, 18.12, 18.14, 18.15, 18.16, 18.17, 19.14_
 
 - [ ] 21. Final checkpoint - Ensure all selected implementation and verification tasks pass
