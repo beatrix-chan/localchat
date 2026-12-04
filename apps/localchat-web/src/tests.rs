@@ -18,7 +18,10 @@ use skeleton_core::{
 };
 use skeleton_server::config::keys;
 use skeleton_server::{session_events_path, ServiceState, ValidatedConfig};
-use skeleton_web::{StylingPath, REQUIRED_LABELS, SHELL_MODULES};
+use skeleton_web::{
+    StylingPath, DAISYUI_CDN_STYLESHEET, REQUIRED_LABELS, SHELL_MODULES,
+    TAILWIND_BROWSER_CDN_SCRIPT,
+};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -170,8 +173,13 @@ fn the_page_carries_a_content_security_policy_for_the_selected_styling() -> Test
     ] {
         assert!(policy.contains(directive), "{policy}");
     }
-    assert!(policy.contains(&format!("script-src 'self' {CDN_ORIGIN};")));
-    // Every CDN tag the shell can emit loads from the allowed origin.
+    // The policy allows only the exact pinned CDN files, never the whole origin.
+    assert!(policy.contains(&format!("script-src 'self' {TAILWIND_BROWSER_CDN_SCRIPT};")));
+    assert!(policy.contains(&format!(
+        "style-src 'self' 'unsafe-inline' {DAISYUI_CDN_STYLESHEET};"
+    )));
+    assert!(!policy.contains(&format!("{CDN_ORIGIN};")));
+    assert!(!policy.contains(&format!("{CDN_ORIGIN} ")));
     for styling in [StylingPath::DaisyUiTailwindCdn, StylingPath::TailwindCdn] {
         for url in styling
             .head_tags()
@@ -179,9 +187,94 @@ fn the_page_carries_a_content_security_policy_for_the_selected_styling() -> Test
             .filter(|part| part.starts_with("https://"))
         {
             assert!(url.starts_with(&format!("{CDN_ORIGIN}/")), "{url}");
+            assert!(content_security_policy(styling).contains(url), "{url}");
         }
     }
+    assert!(!content_security_policy(StylingPath::TailwindCdn).contains(DAISYUI_CDN_STYLESHEET));
     assert!(!content_security_policy(StylingPath::PlainCss).contains(CDN_ORIGIN));
+    Ok(())
+}
+
+/// Returns the value of `name="..."` inside one HTML tag, if present.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+    let length = tag[start..].find('"')?;
+    Some(&tag[start..start + length])
+}
+
+/// Every `<script>` and `<link>` start tag in `page`.
+fn script_and_link_tags(page: &str) -> Vec<&str> {
+    let mut tags = Vec::new();
+    let mut rest = page;
+    while let Some(start) = rest.find('<') {
+        rest = &rest[start..];
+        let end = rest.find('>').map_or(rest.len(), |end| end + 1);
+        let tag = &rest[..end];
+        if tag.starts_with("<script") || tag.starts_with("<link") {
+            tags.push(tag);
+        }
+        rest = &rest[end..];
+    }
+    tags
+}
+
+/// True when an npm CDN path names an exact `major.minor.patch` version.
+fn is_pinned_npm_url(url: &str) -> bool {
+    let Some(path) = url.strip_prefix(&format!("{CDN_ORIGIN}/npm/")) else {
+        return false;
+    };
+    // Scoped packages are `@scope/name@version/...`; skip the leading `@`.
+    let Some((_, after)) = path.trim_start_matches('@').split_once('@') else {
+        return false;
+    };
+    let version = after.split('/').next().unwrap_or_default();
+    let parts: Vec<&str> = version.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        && after.contains('/')
+}
+
+#[test]
+fn the_shell_has_no_unpinned_cdn_url_and_every_external_tag_has_integrity() -> TestResult {
+    assert!(is_pinned_npm_url(DAISYUI_CDN_STYLESHEET));
+    assert!(is_pinned_npm_url(TAILWIND_BROWSER_CDN_SCRIPT));
+    for floating in [
+        "https://cdn.jsdelivr.net/npm/daisyui@5",
+        "https://cdn.jsdelivr.net/npm/daisyui@5/daisyui.css",
+        "https://cdn.jsdelivr.net/npm/daisyui@latest/daisyui.css",
+        "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4",
+        "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3/dist/index.global.js",
+        "https://cdn.jsdelivr.net/npm/@tailwindcss/browser/dist/index.global.js",
+    ] {
+        assert!(!is_pinned_npm_url(floating), "{floating}");
+    }
+
+    let client = client()?;
+    let page = client.get("/").dispatch().into_string().ok_or("no page")?;
+    assert!(!page.contains("@latest"));
+    let mut external = 0;
+    for tag in script_and_link_tags(&page) {
+        let url = attribute(tag, "src").or_else(|| attribute(tag, "href"));
+        let Some(url) = url.filter(|url| !url.starts_with('/') || url.starts_with("//")) else {
+            continue;
+        };
+        external += 1;
+        assert!(is_pinned_npm_url(url), "unpinned CDN URL: {tag}");
+        let integrity = attribute(tag, "integrity").ok_or("missing integrity")?;
+        assert!(
+            integrity.starts_with("sha384-") && integrity.len() == 71,
+            "{tag}"
+        );
+        assert_eq!(attribute(tag, "crossorigin"), Some("anonymous"), "{tag}");
+    }
+    let expected = match STYLING {
+        StylingPath::DaisyUiTailwindCdn => 2,
+        StylingPath::TailwindCdn => 1,
+        StylingPath::PlainCss => 0,
+    };
+    assert_eq!(external, expected);
     Ok(())
 }
 

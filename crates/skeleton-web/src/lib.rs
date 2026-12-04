@@ -40,5 +40,6 @@ pub use labels::{realm_label, REQUIRED_LABELS};
 pub use layout::{LayoutMode, WIDE_LAYOUT_MIN_WIDTH_PX};
 pub use shell::{
     escape_html, render_shell, IconLink, IconRel, ServerDetail, ShellError, ShellOptions,
-    StylingPath, DAISYUI_CDN_STYLESHEET, DEFAULT_CHAT_DISPLAY_LIMIT, TAILWIND_BROWSER_CDN_SCRIPT,
+    StylingPath, DAISYUI_CDN_INTEGRITY, DAISYUI_CDN_STYLESHEET, DEFAULT_CHAT_DISPLAY_LIMIT,
+    TAILWIND_BROWSER_CDN_INTEGRITY, TAILWIND_BROWSER_CDN_SCRIPT,
 };
