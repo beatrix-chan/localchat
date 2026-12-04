@@ -329,13 +329,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
 - [x] 12. Checkpoint - Verify the core capability gate for both products
   - Ensure both products pass identity, session, presence, chat, PIN, and tic-tac-toe integration tests independently, ask the user if questions arise.
 
-- [ ] 13. Implement the post-development terminology and capability-parity harness
+- [x] 13. Implement the post-development terminology and capability-parity harness
   - [x] 13.1 Add independent canonical fixture runners and normalized result comparison
     - Run the shared event catalog separately through each completed product adapter and compare normalized participant, connection, chat, game, transfer-capability, and error outcomes.
     - Add source/manifest checks that prevent parity from introducing cross-application imports, fixtures, assets, or build dependencies.
     - _Requirements: 1.1, 1.2, 2.7, 2.8, 17.10, 17.11_
 
-  - [ ] 13.2 Add automated terminology and required-label checks
+  - [x] 13.2 Add automated terminology and required-label checks
     - Scan rendered product fixtures for the approved labels, hosting contexts, Public demo wording, and exact Isolation Notice while rejecting ambiguous standalone realm labels.
     - _Requirements: 1.4, 1.7, 8.3, 8.8, 9.6, 9.7, 16.5, 18.12_
 
