@@ -8,7 +8,7 @@ weight = 1
 | Path | Role | State |
 | --- | --- | --- |
 | `crates/skeleton-core` | Protocol, identity, sessions, chat, games, rate limits, transfer rules. No Rocket, Ratatui or browser types. | Built |
-| `crates/skeleton-server` | Rocket application builder, `/healthz`, WebSocket routes, in-memory session registry, validated environment configuration, expiry and shutdown supervisor, redacted diagnostics. | Built |
+| `crates/skeleton-server` | Rocket application builder, `/healthz`, WebSocket routes, in-memory session registry, validated environment configuration, expiry and shutdown supervisor, redacted diagnostics, and the LAN discovery abstraction (see below). | Built |
 | `crates/skeleton-tui` | Shared Ratatui model, key map, reducers, layout, and widgets. No networking or product branding. | Built |
 | `crates/skeleton-web` | Shared browser shell: semantic HTML renderer, hand-written ES modules, origin-derived endpoints, responsive layout rule. No Rocket, theme values, or product branding. | Built |
 | `apps/localchat-tui` | Terminal app for local network sessions (depends on core, server, tui) | Built: display names, create, join, presence, chat, leave and end |
@@ -21,6 +21,14 @@ The two apps do not depend on each other. Their session realms stay separate.
 Modules: `authority` (command dispatcher, session store trait, in-memory store), `capability`, `clock`, `error`, `game` (tic-tac-toe), `identifier`, `identity`, `protocol`, `random`, `rate_limit`, `realm`, `secret` (PIN, reconnect credential and upload token wrappers that hide their value), `session`, `transfer`.
 
 Clock and random source are injected, so tests are deterministic.
+
+## LAN discovery abstraction in `skeleton-server`
+
+The `discovery` module defines the `LanDiscovery` trait (`start`, `stop`, `status`, `advertise`, `browse`) and two adapters. `NoopLanDiscovery` is the default: it is always off and answers `start`, `advertise`, and `browse` with `FEATURE_UNAVAILABLE`. `InMemoryLanDiscovery` runs on a shared `InMemoryNetwork` for tests, with no sockets or multicast. Every adapter starts off, refuses work until `start`, and withdraws its advertisements on `stop`.
+
+A `DiscoveryRecord` holds a `dis_` identifier, a realm, the host's endpoint, a label that passes display-name validation, a host-approval flag, and an expiry time. It has no PIN, participant list, messages, or hosted endpoint. `DiscoveryFilter` keeps a record only if it is a local network session record, requires host approval, names a usable endpoint inside the current `LocalSubnet`, has not expired by the injected clock, and expires within 30 seconds. A browse returns at most 64 records.
+
+`require_lan_discovery(realm, capabilities)` returns `FEATURE_UNAVAILABLE` for hosted web sessions and whenever `LOCALCHAT_DISCOVERY_ENABLED` is off, and `lan_discovery_for` hands those contexts the no-op adapter. No concrete LAN protocol exists, and LocalChat TUI does not use the abstraction yet, so Nearby sessions is still not available *(planned)*.
 
 ## Inside `skeleton-tui`
 
