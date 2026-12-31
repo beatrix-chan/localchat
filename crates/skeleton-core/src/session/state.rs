@@ -12,9 +12,10 @@ use crate::protocol::presence::{
 };
 use crate::protocol::session::{SessionCapabilities, SessionEvent, SessionJoined, SessionSnapshot};
 use crate::protocol::ServerEvent;
+use crate::transfer::TransferState;
 use crate::{
     ConnectionId, DomainError, GameId, IdentityError, InvitationId, JoinRequestId, ParticipantId,
-    Pin, Realm, ReconnectCredential, RequestId, SessionError, SessionId, Timestamp,
+    Pin, Realm, ReconnectCredential, RequestId, SessionError, SessionId, Timestamp, TransferId,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -218,6 +219,7 @@ pub struct Session {
     pub(crate) chat: ChatLog,
     pub(crate) invitations: BTreeMap<InvitationId, GameInvitation>,
     pub(crate) games: BTreeMap<GameId, GameInstance>,
+    pub(crate) transfers: BTreeMap<TransferId, TransferState>,
     pub(crate) created_at: Timestamp,
     pub(crate) last_activity_at: Timestamp,
 }
@@ -442,6 +444,7 @@ impl PartialEq for Session {
             chat,
             invitations,
             games,
+            transfers,
             created_at,
             last_activity_at,
         } = self;
@@ -460,6 +463,7 @@ impl PartialEq for Session {
             && *chat == other.chat
             && *invitations == other.invitations
             && *games == other.games
+            && *transfers == other.transfers
             && *created_at == other.created_at
             && *last_activity_at == other.last_activity_at
     }

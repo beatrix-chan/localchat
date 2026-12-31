@@ -26,10 +26,9 @@
 //!    (`REALM_MISMATCH`).
 //! 2. Transfer commands are answered with `FEATURE_UNAVAILABLE` unless the
 //!    dispatcher's [`CapabilitySet`](crate::CapabilitySet) enables file
-//!    transfer. With it enabled, an admitted participant's transfer command
-//!    passes steps 4 and 5 and then fails with `TRANSFER_UNAVAILABLE`,
-//!    because the enabled consent and upload state machine is not
-//!    implemented yet. Transfer commands never change state. A hosted web
+//!    transfer. With it enabled and a transfer policy set, they pass steps 4
+//!    and 5 and follow the consent and upload-token rules of the session. A
+//!    hosted web
 //!    authority answers `session.create` with `FEATURE_UNAVAILABLE` unless
 //!    its capabilities enable public session creation; a local network
 //!    authority always accepts it. Every game command is available.

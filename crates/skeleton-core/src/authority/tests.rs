@@ -22,7 +22,7 @@ use crate::protocol::session::{
     SessionLeave, SessionReconnect,
 };
 use crate::protocol::system::SystemEvent;
-use crate::protocol::transfer::{TransferCommand, TransferReference};
+use crate::protocol::transfer::{FileRequest, TransferCommand, TransferEvent, TransferReference};
 use crate::protocol::{
     ClientEnvelope, ClientEvent, DecodeOutcome, Envelope, ErrorCode, JsonCodec, ProtocolCodec,
     ServerEvent,
@@ -32,6 +32,7 @@ use crate::session::{
     ChatLimits, ChatPolicy, CleanupAction, Delivery, GameLimits, GamePolicy, Recipient,
     ReconnectLimits, ReconnectPolicy, Session, SessionLimits, SessionPolicy,
 };
+use crate::transfer::{TransferLimits, TransferPolicy};
 use crate::{
     CapabilitySet, ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId,
     ParticipantId, Pin, RandomError, RandomSource, Realm, ReconnectCredential, RequestId,
@@ -1046,7 +1047,7 @@ fn file_transfer_capability_gates_transfer_commands_and_snapshots() -> TestResul
         assert_eq!(advertised, capabilities.session_capabilities());
 
         // Disabled: refused before identity. Enabled: identity is checked,
-        // then no transfer can be created or found yet.
+        // then, with no transfer policy, no transfer can be created.
         let (admitted, outsider) = if file_transfer {
             (
                 ErrorCode::TransferUnavailable,
@@ -1557,5 +1558,162 @@ fn failed_session_creations_still_spend_the_creation_budget() -> TestResult {
     let valid = harness.envelope(None, create_with(HOST_NAME))?;
     harness.assert_rejected(&second, valid, ErrorCode::RateLimited)?;
     assert!(harness.store.snapshot().is_empty());
+    Ok(())
+}
+
+type TransferSession = (Harness, Hosted, [ConnectionId; 3], [ParticipantId; 2]);
+
+/// A local network session with file transfer enabled, its host, and two
+/// admitted members.
+fn transfer_session() -> Result<TransferSession, Box<dyn Error>> {
+    let capabilities = CapabilitySet {
+        file_transfer: true,
+        ..CapabilitySet::DISABLED
+    };
+    let mut harness =
+        Harness::with_capabilities(Realm::LocalNetwork, Budgets::GENEROUS, capabilities)?;
+    harness.dispatcher =
+        harness
+            .dispatcher
+            .with_transfer_policy(TransferPolicy::new(TransferLimits {
+                max_file_bytes: 1_024,
+                max_file_name_bytes: 64,
+                max_active_per_participant: 2,
+                max_active_per_session: 4,
+                transfer_lifetime: Duration::from_secs(60),
+            })?);
+    let connections = [connection(HOST)?, connection(GUEST)?, connection(SPARE)?];
+    let hosted = harness.create(&connections[0])?;
+    let (receiver, _) = harness.admit(&connections[0], &connections[1], &hosted.pin)?;
+    let (bystander, _) = harness.admit(&connections[0], &connections[2], &hosted.pin)?;
+    Ok((harness, hosted, connections, [receiver, bystander]))
+}
+
+fn offer(receiver_id: &ParticipantId) -> ClientEvent {
+    TransferCommand::Request(FileRequest {
+        receiver_id: receiver_id.clone(),
+        file_name: "../photo.jpg".to_owned(),
+        content_type: "image/jpeg".to_owned(),
+        size_bytes: 3,
+        sha256: None,
+    })
+    .into()
+}
+
+fn requested_id(transition: &Transition) -> Result<TransferId, Box<dyn Error>> {
+    transition
+        .deliveries
+        .iter()
+        .find_map(|delivery| match &delivery.event {
+            ServerEvent::Transfer(TransferEvent::Requested(requested)) => {
+                Some(requested.transfer_id.clone())
+            }
+            _ => None,
+        })
+        .ok_or_else(|| "expected file.requested".into())
+}
+
+fn accept(transfer_id: &TransferId) -> ClientEvent {
+    TransferCommand::Accept(TransferReference {
+        transfer_id: transfer_id.clone(),
+    })
+    .into()
+}
+
+fn revokes(steps: &[CleanupAction], id: &TransferId) -> bool {
+    steps.contains(&CleanupAction::RevokeUploadAuthorization {
+        transfer_id: id.clone(),
+    })
+}
+
+#[test]
+fn receiver_consent_issues_a_single_use_token_to_the_sender() -> TestResult {
+    let (mut harness, hosted, [host, guest, spare], [receiver, _]) = transfer_session()?;
+    let requested = harness.send(&host, offer(&receiver))?;
+    assert_valid_envelopes(&requested)?;
+    let id = requested_id(&requested)?;
+    let asked: Vec<&Recipient> = requested
+        .deliveries
+        .iter()
+        .filter(|delivery| {
+            matches!(
+                delivery.event,
+                ServerEvent::Transfer(TransferEvent::RequestReceived(_))
+            )
+        })
+        .map(|delivery| &delivery.recipient)
+        .collect();
+    assert_eq!(asked, [&Recipient::Participant(receiver)]);
+
+    // Only the receiver can consent.
+    for other in [&host, &spare] {
+        assert_eq!(
+            code(harness.send(other, accept(&id))),
+            Some(ErrorCode::TransferNotAuthorized)
+        );
+    }
+    let accepted = harness.send(&guest, accept(&id))?;
+    assert_valid_envelopes(&accepted)?;
+    let [delivery] = accepted.deliveries.as_slice() else {
+        return Err("expected one authorization".into());
+    };
+    assert_eq!(
+        delivery.recipient,
+        Recipient::Participant(hosted.host_id.clone())
+    );
+    let ServerEvent::Transfer(TransferEvent::Authorized(authorized)) = &delivery.event else {
+        return Err("expected file.authorized".into());
+    };
+
+    let token = authorized.upload_token.clone();
+    let now = harness.now;
+    let redeem = |harness: &mut Harness| {
+        harness
+            .store
+            .update(&hosted.session_id, |session| {
+                session.redeem_upload(&id, Some(&token), now)
+            })
+            .ok_or("session is missing")
+    };
+    assert!(redeem(&mut harness)?.is_ok());
+    let replay = redeem(&mut harness)?.err().ok_or("replay must fail")?;
+    assert_eq!(replay.error.code(), ErrorCode::TokenUsed);
+    assert!(revokes(&replay.steps, &id));
+    let gone = redeem(&mut harness)?.err().ok_or("transfer must be gone")?;
+    assert_eq!(gone.error.code(), ErrorCode::TransferUnavailable);
+    Ok(())
+}
+
+#[test]
+fn rejection_expiry_departure_and_close_clean_up_transfers() -> TestResult {
+    let (mut harness, _, [host, guest, _], [receiver, _]) = transfer_session()?;
+    let id = requested_id(&harness.send(&host, offer(&receiver))?)?;
+    let rejected = harness.send(
+        &guest,
+        ClientEvent::from(TransferCommand::Reject(TransferReference {
+            transfer_id: id.clone(),
+        })),
+    )?;
+    assert!(revokes(&rejected.cleanup, &id));
+    assert_eq!(
+        code(harness.send(&guest, accept(&id))),
+        Some(ErrorCode::TransferUnavailable)
+    );
+
+    let id = requested_id(&harness.send(&host, offer(&receiver))?)?;
+    harness.now = NOW.checked_add(Duration::from_secs(60)).ok_or("deadline")?;
+    assert_eq!(
+        code(harness.send(&guest, accept(&id))),
+        Some(ErrorCode::TransferExpired)
+    );
+
+    let id = requested_id(&harness.send(&host, offer(&receiver))?)?;
+    let left = harness.send(&guest, SessionCommand::Leave(SessionLeave {}))?;
+    assert!(revokes(&left.cleanup, &id));
+
+    let (mut harness, _, [host, _, _], [receiver, _]) = transfer_session()?;
+    let id = requested_id(&harness.send(&host, offer(&receiver))?)?;
+    let closed = harness.send(&host, close())?;
+    assert!(revokes(&closed.cleanup, &id));
     Ok(())
 }

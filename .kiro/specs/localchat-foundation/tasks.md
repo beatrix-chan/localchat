@@ -385,8 +385,8 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Keep it out of `cargo test --workspace`; document how to run it with `cargo test -p skeleton-server -- --ignored`.
     - _Requirements: 10.2, 10.9, 10.10_
 
-- [ ] 15. Implement optional file-transfer domain authorization
-  - [ ] 15.1 Implement the enabled transfer consent and token state machine
+- [x] 15. Implement optional file-transfer domain authorization
+  - [x] 15.1 Implement the enabled transfer consent and token state machine
     - This is an optional capability; start it only after the core capability gate and only when file transfer is selected for the release.
     - Implement same-session participant validation, sanitized metadata, receiver-only requests, accept/reject, one-time bound token issuance, ownership checks, departure handling, expiration, and terminal cleanup plans.
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9_

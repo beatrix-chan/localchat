@@ -3,6 +3,7 @@
 use super::admission::requester_error;
 use super::plan::{participant_left, CleanupAction, ClosePlan, CloseReason, Delivery, Recipient};
 use super::state::{Session, SessionLifecycle};
+use crate::transfer::{TransferFailure, TransferOutcome};
 use crate::{DomainError, IdentityError, ParticipantId, SessionError, Timestamp};
 
 /// The cleanup for one participant who left an active session.
@@ -12,7 +13,8 @@ pub struct ParticipantDeparture {
     pub participant_id: ParticipantId,
     /// Revocation, `participant.left` to the remaining participants,
     /// `game.invite_expired` for each withdrawn game invitation,
-    /// `game.finished` to the remaining player of each abandoned game, then,
+    /// `game.finished` to the remaining player of each abandoned game, the
+    /// cleanup of each transfer the participant sent or received, then,
     /// while the departing participant is still connected,
     /// `participant.left` to its connection and detachment of that
     /// connection.
@@ -54,6 +56,7 @@ impl Session {
             .ok_or(IdentityError::InvalidReconnectState)?;
         self.reconnect.revoke(actor);
         let released = self.release_games(actor, now);
+        let transfers = self.release_transfers(actor, now);
         self.record_activity(now);
 
         let left = participant_left(actor);
@@ -64,6 +67,7 @@ impl Session {
             CleanupAction::notify(Delivery::broadcast(Recipient::Participants, left.clone())),
         ];
         steps.extend(released.into_iter().map(CleanupAction::notify));
+        steps.extend(transfers);
         if let Some(connection_id) = participant.connection.connection_id() {
             steps.push(CleanupAction::notify(Delivery::broadcast(
                 Recipient::Connection(connection_id.clone()),
@@ -109,6 +113,26 @@ impl Session {
     /// game invitations, and games, and returns the ordered cleanup.
     pub(super) fn end(&mut self, reason: CloseReason) -> ClosePlan {
         self.lifecycle = SessionLifecycle::Closing(reason);
+        // Participants are still present, so notices can be routed to their
+        // connections.
+        let mut transfer_steps =
+            self.end_transfers(|_| Some(TransferOutcome::Failed(TransferFailure::SessionEnded)));
+        transfer_steps.retain_mut(|step| {
+            let CleanupAction::Notify(delivery) = step else {
+                return true;
+            };
+            let Recipient::Participant(id) = &delivery.recipient else {
+                return true;
+            };
+            let connection = self
+                .participants
+                .get(id)
+                .and_then(|participant| participant.connection.connection_id());
+            connection.is_some_and(|connection_id| {
+                delivery.recipient = Recipient::Connection(connection_id.clone());
+                true
+            })
+        });
         let participants = std::mem::take(&mut self.participants);
         let pending_joins = std::mem::take(&mut self.pending_joins);
         self.reconnect.clear();
@@ -123,6 +147,7 @@ impl Session {
                 participant_id: participant_id.clone(),
             })
             .collect();
+        steps.extend(transfer_steps);
         steps.push(CleanupAction::DeleteTemporaryFiles {
             session_id: self.id.clone(),
         });

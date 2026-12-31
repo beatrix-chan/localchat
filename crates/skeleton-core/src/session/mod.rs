@@ -41,6 +41,8 @@
 //!    [`Session::expire_games`] times out games whose deadline passed.
 //!    Leaving the session or a lapsed grace period abandons the
 //!    participant's active games.
+//!    File transfers follow the consent and token rules of
+//!    [`Session::request_file`] and [`Session::accept_file`].
 //! 7. [`Session::leave`], [`Session::close`], [`Session::expire`], and
 //!    [`Session::shut_down`] end participation. Ending a session marks it
 //!    closing, removes all participants and join requests, revokes every
@@ -64,6 +66,7 @@ mod plan;
 mod policy;
 mod presence;
 mod state;
+mod transfers;
 
 #[cfg(test)]
 mod chat_tests;
@@ -92,3 +95,4 @@ pub use policy::{SessionLimits, SessionPolicy, SessionPolicyError};
 pub use presence::{Disconnection, ReconnectLimits, ReconnectPolicy, Reconnection};
 pub(crate) use state::deadline;
 pub use state::{Participant, ParticipantConnection, PendingJoin, Session, SessionLifecycle};
+pub use transfers::UploadRefused;

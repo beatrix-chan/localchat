@@ -313,6 +313,7 @@ impl Session {
             chat: ChatLog::default(),
             invitations: BTreeMap::new(),
             games: BTreeMap::new(),
+            transfers: BTreeMap::new(),
             created_at: now,
             last_activity_at: now,
         };
