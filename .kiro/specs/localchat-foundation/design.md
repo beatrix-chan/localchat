@@ -382,7 +382,7 @@ Requested -> Accepted -> UploadAuthorized -> Uploading -> ReadyForDownload
 ReadyForDownload -> Completed
 ```
 
-Rejection terminates from `Requested`. Participant departure or session closure terminates every nonterminal state. Tokens store a digest of the presented secret rather than a reusable plaintext value where practical; plaintext is returned once to the sender and redacted from diagnostics.
+Rejection terminates from `Requested`; after accepting, the receiver's `file.reject` cancels any nonterminal state. A refused upload token changes no state, while a failed upload (size, timeout, digest, or storage) ends the transfer. `ReadyForDownload` persists across interrupted downloads until completion or expiry. Participant departure or session closure terminates every nonterminal state. Tokens store a digest of the presented secret rather than a reusable plaintext value where practical; plaintext is returned once to the sender and redacted from diagnostics.
 
 #### Rate limits
 
@@ -1011,7 +1011,7 @@ For all transfer requests, acceptance is possible only when sender and receiver 
 
 ### Property 26: Upload tokens are bound, expiring, and single-use
 
-For all issued upload tokens and upload attempts, authorization succeeds at most once and only before expiry when transfer ID, session ID, sender ID, and receiver ID all match; missing, expired, reused, or mismatched tokens reject bytes and produce a failure event.
+For all issued upload tokens and upload attempts, authorization succeeds at most once and only before expiry when transfer ID, session ID, sender ID, and receiver ID all match; missing, expired, reused, or mismatched tokens reject that request's bytes and leave the transfer, authorization, and temporary file unchanged.
 
 **Validates: Requirements 12.6, 12.7**
 
@@ -1128,7 +1128,7 @@ The transport preserves `request_id` only after it passes size and syntax checks
 - Broadcast lag triggers a canonical snapshot/resynchronization path. The client does not guess missing state.
 - Disconnect moves an admitted participant into grace state. It does not immediately transfer host authority or delete identity.
 - Temporary-file errors revoke authorization and initiate idempotent cleanup. A failed deletion is retried without restoring download access.
-- Hash, size, timeout, or token errors stop upload processing immediately and emit one terminal transfer event where practical.
+- Hash, size, or timeout errors stop upload processing immediately and emit one terminal transfer event where practical. Token errors reject only the offending request and emit no transfer event.
 - Shutdown stops admission first, broadcasts `server.shutdown`, closes tracked tasks within a configured deadline, and runs session cleanup even when a client cannot receive the notice.
 - Configuration errors include the environment field name and expected form but not its sensitive value.
 - A resolved mDNS service that fails translation or `DiscoveryFilter` is dropped silently and does not affect other results or the connection. A daemon start failure leaves discovery off and shows the typed unavailable status; a daemon failure while on stops discovery and shows discovery as off.

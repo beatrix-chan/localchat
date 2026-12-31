@@ -7,7 +7,7 @@
   <a href="https://rocket.rs/"><img src="https://img.shields.io/badge/Powered_by_Rocket-D33847?style=for-the-badge&logo=rocket&logoColor=white" alt="Powered by Rocket"></a>
 </div>
 
-> **Status: early development.** The shared foundation is built and tested: `skeleton-core`, `skeleton-server`, `skeleton-tui` and `skeleton-web`, plus both apps (foundation tasks 1-14; the optional property and integration tests are not written). Chat, PIN sessions with host approval, and tic-tac-toe work in both apps. Nearby sessions (TUI) work when you turn on discovery. The documentation site builds with Zola and is served at `/docs/` by LocalChat Web, and `render.yaml` is the Render Blueprint, but nothing is deployed yet. File transfer is not built. Anything not built is marked *(planned)*. The plan lives in [AGENTS.md](AGENTS.md), [.kiro/steering](.kiro/steering) and [.kiro/specs/localchat-foundation](.kiro/specs/localchat-foundation).
+> **Status: early development.** The shared foundation is built and tested: `skeleton-core`, `skeleton-server`, `skeleton-tui` and `skeleton-web`, plus both apps (foundation tasks 1-14; the optional property and integration tests are not written). Chat, PIN sessions with host approval, and tic-tac-toe work in both apps. Nearby sessions (TUI) work when you turn on discovery. The documentation site builds with Zola and is served at `/docs/` by LocalChat Web, and `render.yaml` is the Render Blueprint, but nothing is deployed yet. File transfer is not available: the server routes exist, but neither app offers it. Anything not built is marked *(planned)*. The plan lives in [AGENTS.md](AGENTS.md), [.kiro/steering](.kiro/steering) and [.kiro/specs/localchat-foundation](.kiro/specs/localchat-foundation).
 
 ## What it is
 
@@ -17,7 +17,7 @@ LocalChat lets people create or join temporary chat sessions with a six-digit PI
 - Random display names like `brave-otter-42`, which you can edit: built in both apps
 - Six-digit PIN sessions with host approval of joins: built in both apps
 - Tic-tac-toe: built in both apps
-- File sharing, only if the receiver accepts: transfer rules and events are defined in `skeleton-core` and disabled by default; no upload or download code *(planned)*
+- File sharing, only if the receiver accepts: transfer rules and events are defined in `skeleton-core` and disabled by default; `skeleton-server` has upload and download routes, but neither app has a UI for them *(planned)*
 - Nearby sessions, in the TUI only, off by default: built. Set `LOCALCHAT_DISCOVERY_ENABLED=true` and the TUI finds sessions on your current network over mDNS. It needs a non-loopback IPv4 interface; otherwise the screen says it is not available
 
 ## Two products, two realms
@@ -90,7 +90,7 @@ Endpoints built:
 - `/api/events`: WebSocket event stream for creating or joining a session
 - `/api/sessions/<session>/events`: WebSocket event stream
 
-Not built *(planned)*: `/api/sessions/<session>/files/<transfer>/upload`.
+With file transfer enabled (off by default; neither app uses it yet), the server also serves `POST /api/sessions/<session>/files/<transfer>/upload` and `.../download`.
 ## Development
 
 Prerequisite: [Rust]. [Zola] is needed only to build the documentation.

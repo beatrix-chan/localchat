@@ -58,7 +58,7 @@ pub enum TransferOutcome {
     /// The receiver declined the request. Reached only from
     /// [`TransferStatus::Requested`].
     Rejected,
-    /// The sender cancelled the transfer.
+    /// The sender, or a receiver who had accepted, cancelled the transfer.
     Cancelled,
     /// The transfer reached its deadline before completing.
     Expired,

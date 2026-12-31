@@ -5,6 +5,11 @@
 //! reserved while the session is locked, so every later revoke or delete step
 //! finds it. A file that is still being written is deleted by its writer, and
 //! a failed deletion is retried by the supervisor's sweep.
+//!
+//! Files left by a crash are removed at startup. Each store holds a shared
+//! lock on [`LOCK_NAME`] for its lifetime, and only a store that can first
+//! take it exclusively removes leftovers, so a running server that shares the
+//! directory keeps its files.
 
 use crate::diagnostics;
 use skeleton_core::{SessionId, TransferId};
@@ -15,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tokio_util::sync::CancellationToken;
 
+const LOCK_NAME: &str = ".localchat-transfer.lock";
+
 #[derive(Debug)]
 struct Slot {
     session_id: SessionId,
@@ -22,7 +29,7 @@ struct Slot {
     /// Cancelled when the upload authorization is revoked.
     revoked: CancellationToken,
     writing: bool,
-    /// A download has started. Each file is delivered at most once.
+    /// A download is running. Only one runs at a time.
     claimed: bool,
 }
 
@@ -31,6 +38,8 @@ struct Slot {
 pub(crate) struct TransferStore {
     dir: PathBuf,
     slots: Mutex<BTreeMap<TransferId, Slot>>,
+    /// Holds the shared directory lock until the store is dropped.
+    _lock: Option<File>,
 }
 
 impl TransferStore {
@@ -38,6 +47,7 @@ impl TransferStore {
         Self {
             dir: dir.to_path_buf(),
             slots: Mutex::default(),
+            _lock: lock_directory(dir),
         }
     }
 
@@ -91,7 +101,7 @@ impl TransferStore {
         }
     }
 
-    /// Claims a completely stored file for its one download. Returns its path
+    /// Claims a completely stored file for one download. Returns its path
     /// and the token that is cancelled if the transfer ends. Does no I/O.
     pub(crate) fn claim(&self, transfer_id: &TransferId) -> Option<(PathBuf, CancellationToken)> {
         let mut slots = self.lock();
@@ -100,6 +110,13 @@ impl TransferStore {
             .filter(|slot| !slot.writing && !slot.claimed && !slot.revoked.is_cancelled())?;
         slot.claimed = true;
         Some((slot.path.clone(), slot.revoked.clone()))
+    }
+
+    /// Gives back the claim of an interrupted download.
+    pub(crate) fn release(&self, transfer_id: &TransferId) {
+        if let Some(slot) = self.lock().get_mut(transfer_id) {
+            slot.claimed = false;
+        }
     }
 
     /// Stops any upload or download stream of the transfer.
@@ -144,6 +161,49 @@ impl TransferStore {
     fn lock(&self) -> MutexGuard<'_, BTreeMap<TransferId, Slot>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Creates the directory, removes leftovers if no other store is using it,
+/// and returns the held lock. Without a lock nothing is removed.
+fn lock_directory(dir: &Path) -> Option<File> {
+    fs::create_dir_all(dir).ok()?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(LOCK_NAME))
+        .ok()?;
+    if lock.try_lock().is_ok() {
+        remove_leftovers(dir);
+        lock.unlock().ok()?;
+    }
+    lock.lock_shared().ok()?;
+    Some(lock)
+}
+
+/// Removes regular files directly inside `dir` that carry a storage name.
+/// Directories and symbolic links are never followed or removed.
+fn remove_leftovers(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let named = entry.file_name().to_str().is_some_and(is_storage_name);
+        if named && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            if let Err(error) = fs::remove_file(entry.path()) {
+                diagnostics::temporary_file_not_deleted(error.kind());
+            }
+        }
+    }
+}
+
+/// Whether `name` has the form `upload-<32 lowercase hex digits>.part`.
+fn is_storage_name(name: &str) -> bool {
+    name.strip_prefix("upload-")
+        .and_then(|rest| rest.strip_suffix(".part"))
+        .is_some_and(|hex| {
+            hex.len() == 32 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
 }
 
 /// Removes the file and forgets the slot; keeps the slot for a retry when

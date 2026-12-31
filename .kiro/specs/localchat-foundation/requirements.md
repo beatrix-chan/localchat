@@ -265,9 +265,9 @@ This document defines the complete LocalChat project foundation and its two prod
 2. WHEN a sender submits `file.request`, THE Server_Authority SHALL validate the receiver, sanitized filename, declared size, declared content type, optional SHA-256 digest, and configured transfer limits before creating Transfer_State.
 3. WHEN the Server_Authority accepts `file.request`, THE Server_Authority SHALL send `file.request_received` only to the intended receiver.
 4. WHEN the receiver submits `file.accept` for active Transfer_State, THE Server_Authority SHALL issue an Upload_Token to the authorized sender.
-5. WHEN the receiver submits `file.reject`, THE Server_Authority SHALL notify the sender and delete the Transfer_State.
+5. WHEN the receiver submits `file.reject` for an unfinished File_Transfer, including after submitting `file.accept`, THE Server_Authority SHALL notify the sender and delete the Transfer_State, Upload_Token, and Temporary_File.
 6. THE Server_Authority SHALL bind each Upload_Token to the transfer identifier, Session_ID, sender Participant_ID, receiver Participant_ID, expiration, and unused status.
-7. IF an upload request has a missing, expired, reused, or mismatched Upload_Token, THEN THE Server_Authority SHALL reject the upload and emit `file.failed` to affected connected Participants.
+7. IF an upload request has a missing, expired, reused, or mismatched Upload_Token, THEN THE Server_Authority SHALL reject that request with a typed error without changing Transfer_State, revoking the Upload_Token, deleting the Temporary_File, or emitting `file.failed`; the File_Transfer SHALL still expire normally.
 8. IF a Participant requests Transfer_State, an Upload_Token, or a Temporary_File owned by another transfer, THEN THE Server_Authority SHALL reject access with an authorization error.
 9. WHEN either transfer Participant leaves the Session, THE Server_Authority SHALL terminate the File_Transfer and revoke the Upload_Token.
 10. WHERE File_Transfer is disabled, THE Server_Authority SHALL return a typed unavailable-feature error for Transfer Commands.
@@ -285,7 +285,7 @@ This document defines the complete LocalChat project foundation and its two prod
 5. IF the computed SHA-256 digest differs from the sender-provided digest, THEN THE Shared_Server SHALL delete the Temporary_File and emit `file.failed`.
 6. WHEN an upload passes authorization, size, timeout, and digest validation, THE Shared_Server SHALL make the file available only to the authorized receiver through an application-mapped identifier.
 7. WHEN the authorized receiver downloads the file, THE Shared_Server SHALL use conservative download headers and the sanitized display filename.
-8. WHEN delivery completes, THE Server_Authority SHALL emit `file.complete` and delete the Transfer_State, Upload_Token, and Temporary_File.
+8. WHEN delivery completes, THE Server_Authority SHALL emit `file.complete` and delete the Transfer_State, Upload_Token, and Temporary_File. Delivery completes only when the server has sent every byte; after an interrupted download the authorized receiver MAY retry until the File_Transfer expires.
 9. WHEN a File_Transfer is rejected, cancelled, failed, expired, or interrupted by Session closure, THE Server_Authority SHALL delete the Transfer_State, Upload_Token, and Temporary_File.
 10. WHEN a Session ends, THE Server_Authority SHALL terminate every active File_Transfer associated with the Session before removing the Session.
 11. THE Shared_Server SHALL treat client-declared filename, extension, content type, and size as untrusted metadata.

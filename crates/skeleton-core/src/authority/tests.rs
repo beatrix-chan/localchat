@@ -22,7 +22,9 @@ use crate::protocol::session::{
     SessionLeave, SessionReconnect,
 };
 use crate::protocol::system::SystemEvent;
-use crate::protocol::transfer::{FileRequest, TransferCommand, TransferEvent, TransferReference};
+use crate::protocol::transfer::{
+    FileRequest, Sha256Digest, TransferCommand, TransferEvent, TransferReference,
+};
 use crate::protocol::{
     ClientEnvelope, ClientEvent, DecodeOutcome, Envelope, ErrorCode, JsonCodec, ProtocolCodec,
     ServerEvent,
@@ -32,11 +34,11 @@ use crate::session::{
     ChatLimits, ChatPolicy, CleanupAction, Delivery, GameLimits, GamePolicy, Recipient,
     ReconnectLimits, ReconnectPolicy, Session, SessionLimits, SessionPolicy,
 };
-use crate::transfer::{TransferLimits, TransferPolicy};
+use crate::transfer::{TransferLimits, TransferOutcome, TransferPolicy};
 use crate::{
     CapabilitySet, ConnectionId, DomainError, GameId, IdentifierError, JoinRequestId,
     ParticipantId, Pin, RandomError, RandomSource, Realm, ReconnectCredential, RequestId,
-    SessionId, Timestamp, TransferId,
+    SessionId, Timestamp, TransferId, UploadToken,
 };
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -1676,11 +1678,152 @@ fn receiver_consent_issues_a_single_use_token_to_the_sender() -> TestResult {
             .ok_or("session is missing")
     };
     assert!(redeem(&mut harness)?.is_ok());
-    let replay = redeem(&mut harness)?.err().ok_or("replay must fail")?;
-    assert_eq!(replay.error.code(), ErrorCode::TokenUsed);
-    assert!(revokes(&replay.steps, &id));
-    let gone = redeem(&mut harness)?.err().ok_or("transfer must be gone")?;
-    assert_eq!(gone.error.code(), ErrorCode::TransferUnavailable);
+    // A replay is refused again and again; the upload is untouched.
+    for _ in 0..2 {
+        let replay = redeem(&mut harness)?.err().ok_or("replay must fail")?;
+        assert_eq!(replay.code(), ErrorCode::TokenUsed);
+    }
+    Ok(())
+}
+
+/// Requests and accepts a transfer, returning its identifier and token.
+fn accepted_transfer(
+    harness: &mut Harness,
+    host: &ConnectionId,
+    guest: &ConnectionId,
+    receiver: &ParticipantId,
+    sha256: Option<Sha256Digest>,
+) -> Result<(TransferId, UploadToken), Box<dyn Error>> {
+    let request = TransferCommand::Request(FileRequest {
+        receiver_id: receiver.clone(),
+        file_name: "photo.jpg".to_owned(),
+        content_type: "image/jpeg".to_owned(),
+        size_bytes: 3,
+        sha256,
+    });
+    let id = requested_id(&harness.send(host, ClientEvent::from(request))?)?;
+    let accepted = harness.send(guest, accept(&id))?;
+    let token = accepted
+        .deliveries
+        .iter()
+        .find_map(|delivery| match &delivery.event {
+            ServerEvent::Transfer(TransferEvent::Authorized(authorized)) => {
+                Some(authorized.upload_token.clone())
+            }
+            _ => None,
+        })
+        .ok_or("expected file.authorized")?;
+    Ok((id, token))
+}
+
+#[test]
+fn a_bad_token_leaves_the_transfer_until_it_expires() -> TestResult {
+    let (mut harness, hosted, [host, guest, _], [receiver, _]) = transfer_session()?;
+    let (id, token) = accepted_transfer(&mut harness, &host, &guest, &receiver, None)?;
+    let wrong = UploadToken::new("wrong")?;
+    let late = NOW.checked_add(Duration::from_secs(60)).ok_or("deadline")?;
+    harness
+        .store
+        .update(&hosted.session_id, |session| -> TestResult {
+            let before = session.transfer(&id).cloned();
+            for (presented, now) in [(None, NOW), (Some(&wrong), NOW), (Some(&token), late)] {
+                assert!(session.redeem_upload(&id, presented, now).is_err());
+                assert_eq!(session.transfer(&id).cloned(), before);
+            }
+            assert!(revokes(&session.expire_transfers(late), &id));
+            Ok(())
+        })
+        .ok_or("session is missing")?
+}
+
+#[test]
+fn a_verified_upload_is_downloadable_until_completed_or_expired() -> TestResult {
+    let (mut harness, hosted, [host, guest, _], [receiver, _]) = transfer_session()?;
+    let digest = Sha256Digest::from_bytes([7; 32]);
+    let (id, token) = accepted_transfer(&mut harness, &host, &guest, &receiver, Some(digest))?;
+    let late = NOW.checked_add(Duration::from_secs(60)).ok_or("deadline")?;
+    harness
+        .store
+        .update(&hosted.session_id, |session| -> TestResult {
+            // Not uploading yet.
+            assert!(session
+                .mark_upload_verified(&id, Some(digest), NOW)
+                .is_err());
+            session.redeem_upload(&id, Some(&token), NOW)?;
+
+            let before = session.transfer(&id).cloned();
+            for (computed, now) in [
+                (None, NOW),
+                (Some(Sha256Digest::from_bytes([8; 32])), NOW),
+                (Some(digest), late),
+            ] {
+                assert!(session.mark_upload_verified(&id, computed, now).is_err());
+                assert_eq!(session.transfer(&id).cloned(), before);
+            }
+
+            let ready = session.mark_upload_verified(&id, Some(digest), NOW)?;
+            let [delivery] = ready.as_slice() else {
+                return Err("expected one file.ready".into());
+            };
+            assert_eq!(delivery.recipient, Recipient::Participant(receiver.clone()));
+            assert!(matches!(
+                delivery.event,
+                ServerEvent::Transfer(TransferEvent::Ready(_))
+            ));
+            assert!(session
+                .mark_upload_verified(&id, Some(digest), NOW)
+                .is_err());
+
+            // An interrupted download can be authorized again.
+            for _ in 0..2 {
+                assert!(session.authorize_download(&receiver, &id, NOW).is_ok());
+            }
+            assert!(session.authorize_download(&receiver, &id, late).is_err());
+            session.end_transfer(&id, TransferOutcome::Completed)?;
+            assert!(session.transfer(&id).is_none());
+            Ok(())
+        })
+        .ok_or("session is missing")?
+}
+
+#[test]
+fn the_receiver_can_cancel_after_accepting() -> TestResult {
+    let (mut harness, hosted, [host, guest, spare], [receiver, _]) = transfer_session()?;
+    for stage in ["authorized", "uploading", "ready"] {
+        let (id, token) = accepted_transfer(&mut harness, &host, &guest, &receiver, None)?;
+        harness
+            .store
+            .update(&hosted.session_id, |session| -> TestResult {
+                if stage != "authorized" {
+                    session.redeem_upload(&id, Some(&token), NOW)?;
+                }
+                if stage == "ready" {
+                    session.mark_upload_verified(&id, None, NOW)?;
+                }
+                Ok(())
+            })
+            .ok_or("session is missing")??;
+        let reject = || {
+            ClientEvent::from(TransferCommand::Reject(TransferReference {
+                transfer_id: id.clone(),
+            }))
+        };
+        assert_eq!(
+            code(harness.send(&spare, reject())),
+            Some(ErrorCode::TransferNotAuthorized),
+            "{stage}"
+        );
+        let cancelled = harness.send(&guest, reject())?;
+        assert!(revokes(&cancelled.cleanup, &id), "{stage}");
+        assert!(
+            cancelled
+                .cleanup
+                .contains(&CleanupAction::DeleteTemporaryFile {
+                    transfer_id: id.clone()
+                }),
+            "{stage}"
+        );
+    }
     Ok(())
 }
 

@@ -9,9 +9,15 @@
 //! file names, and file bytes are never logged.
 //!
 //! Core's `authorize_download` decides whether the file may be served. A
-//! refused request changes nothing. Once a download starts, the transfer ends
-//! however the response does: completed when every byte was handed to the
-//! transport, failed otherwise.
+//! refused request changes nothing. One download of a file runs at a time.
+//! The transfer completes, and its file is deleted, only after Rocket has
+//! taken every byte and asked for more. An interrupted download releases its
+//! claim, so the receiver can retry until the transfer expires.
+//!
+//! When the transfer ends, the file is closed and the stream fails at its
+//! next read. Rocket does not poll a body whose client stopped reading and
+//! offers no way to close that socket, so a stalled connection stays open
+//! until the client leaves or the server shuts down.
 //!
 //! | Status | Meaning |
 //! | --- | --- |
@@ -35,7 +41,7 @@ use skeleton_core::{ReconnectCredential, SessionId, TransferFailure, TransferId,
 use std::convert::Infallible;
 use std::io;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
 use tokio_util::sync::CancellationToken;
@@ -58,8 +64,16 @@ impl<'r> FromRequest<'r> for BearerCredential {
     }
 }
 
-/// The body of one claimed download. Dropping it, at the end of the response
-/// or when the request is abandoned, ends the transfer and deletes the file.
+/// The open file, shared with the task that closes it when the transfer ends.
+type SharedFile = Arc<Mutex<Option<tokio::fs::File>>>;
+
+fn lock(file: &SharedFile) -> MutexGuard<'_, Option<tokio::fs::File>> {
+    file.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The body of one claimed download. Dropping it after every byte, or after a
+/// storage failure, ends the transfer and deletes the file. Dropping it
+/// earlier releases the claim.
 pub(crate) struct DeliveryStream {
     state: ServiceState,
     store: Arc<TransferStore>,
@@ -67,7 +81,9 @@ pub(crate) struct DeliveryStream {
     transfer_id: TransferId,
     /// Cancelled when the transfer ends, which stops the stream.
     revoked: CancellationToken,
-    file: Option<tokio::fs::File>,
+    file: SharedFile,
+    /// Cancelled on drop, which stops the task watching `revoked`.
+    finished: CancellationToken,
     size: u64,
     sent: u64,
     complete: bool,
@@ -90,7 +106,8 @@ impl DeliveryStream {
             session_id,
             transfer_id,
             revoked,
-            file: None,
+            file: SharedFile::default(),
+            finished: CancellationToken::new(),
             size,
             sent: 0,
             complete: false,
@@ -110,7 +127,19 @@ impl DeliveryStream {
         }
         .await;
         self.storage_failed = opened.is_err();
-        self.file = Some(opened?);
+        *lock(&self.file) = Some(opened?);
+        // A stalled client stops the reads, so close the file from outside.
+        let (file, revoked, finished) = (
+            Arc::clone(&self.file),
+            self.revoked.clone(),
+            self.finished.clone(),
+        );
+        tokio::spawn(async move {
+            tokio::select! {
+                () = revoked.cancelled() => *lock(&file) = None,
+                () = finished.cancelled() => {}
+            }
+        });
         Ok(())
     }
 }
@@ -130,7 +159,8 @@ impl AsyncRead for DeliveryStream {
             this.complete = true;
             return Poll::Ready(Ok(()));
         }
-        let Some(file) = this.file.as_mut() else {
+        let mut file = lock(&this.file);
+        let Some(file) = file.as_mut() else {
             return Poll::Ready(Err(io::ErrorKind::NotFound.into()));
         };
         let before = buffer.filled().len();
@@ -142,7 +172,6 @@ impl AsyncRead for DeliveryStream {
         });
         this.storage_failed = read.is_err();
         this.sent = this.sent.saturating_add(count as u64);
-        this.complete = this.sent >= this.size;
         Poll::Ready(read)
     }
 }
@@ -150,13 +179,16 @@ impl AsyncRead for DeliveryStream {
 impl Drop for DeliveryStream {
     fn drop(&mut self) {
         // Close the file before deleting it.
-        self.file = None;
+        self.finished.cancel();
+        *lock(&self.file) = None;
         let outcome = if self.complete {
             TransferOutcome::Completed
         } else if self.storage_failed {
             TransferOutcome::Failed(TransferFailure::StorageFailure)
         } else {
-            TransferOutcome::Failed(TransferFailure::SizeMismatch)
+            // Interrupted: the receiver may retry until the transfer expires.
+            self.store.release(&self.transfer_id);
+            return;
         };
         let applied =
             self.state
@@ -249,10 +281,6 @@ pub(crate) async fn download(
                 .authorize_download(&receiver, &transfer_id, now)
                 .ok()?
                 .file();
-            // A declared digest cannot be verified yet, so never deliver it.
-            if file.sha256().is_some() {
-                return None;
-            }
             let name = file.file_name().as_str().to_owned();
             Some((name, file.size_bytes(), store.claim(&transfer_id)))
         })
