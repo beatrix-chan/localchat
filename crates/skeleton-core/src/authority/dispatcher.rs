@@ -10,6 +10,7 @@ use crate::protocol::identity::{IdentityCommand, IdentityCurrent, IdentityEvent,
 use crate::protocol::session::{
     JoinDecision, SessionCommand, SessionCreate, SessionJoin, SessionReconnect,
 };
+use crate::protocol::transfer::{TransferCommand, TransferEvent};
 use crate::protocol::{ClientEnvelope, ClientEvent, ErrorField, ServerEvent};
 use crate::rate_limit::{RateLimiters, RateScope};
 use crate::session::{
@@ -17,6 +18,7 @@ use crate::session::{
     GamePolicy, JoinRequester, NameChangeRequest, Recipient, ReconnectPolicy, Session,
     SessionPolicy,
 };
+use crate::transfer::TransferPolicy;
 use crate::{
     CapabilitySet, DomainError, IdentityError, IsolationError, LimitedOperation, ParticipantId,
     ProtocolError, RandomSource, Realm, RequestId, SessionError, SessionId, Timestamp,
@@ -52,6 +54,7 @@ pub struct CommandDispatcher {
     realm: Realm,
     policies: CommandPolicies,
     capabilities: CapabilitySet,
+    transfers: Option<TransferPolicy>,
 }
 
 /// The inputs every command handler shares.
@@ -99,7 +102,16 @@ impl CommandDispatcher {
             realm,
             policies,
             capabilities,
+            transfers: None,
         }
+    }
+
+    /// Sets the file-transfer limits. Without them, or with the capability
+    /// disabled, no transfer can be created.
+    #[must_use]
+    pub const fn with_transfer_policy(mut self, policy: TransferPolicy) -> Self {
+        self.transfers = Some(policy);
+        self
     }
 
     /// Returns the realm this authority serves.
@@ -193,7 +205,9 @@ impl CommandDispatcher {
             ClientEvent::Game(GameCommand::Leave(leave)) => {
                 self.leave_game(store, &command, &leave)
             }
-            ClientEvent::Transfer(_) => self.transfer(store, &command),
+            ClientEvent::Transfer(transfer) => {
+                self.transfer(store, limiters, random, &command, &transfer)
+            }
         }
     }
 
@@ -202,20 +216,58 @@ impl CommandDispatcher {
     ///
     /// With file transfer disabled, every transfer command fails with
     /// `FEATURE_UNAVAILABLE` before the connection binding or session is
-    /// examined. Core has no enabled consent and upload state machine yet,
-    /// so with file transfer enabled an admitted participant's transfer
-    /// command fails with `TRANSFER_UNAVAILABLE` after the usual identity
-    /// and session checks. Neither path creates transfer state.
+    /// examined. Enabled without a [`TransferPolicy`], an admitted
+    /// participant's command fails with `TRANSFER_UNAVAILABLE`.
+    /// `file.request` spends the sender's upload rate budget.
     fn transfer<S: SessionStore>(
         &self,
         store: &S,
+        limiters: &mut RateLimiters,
+        random: &mut dyn RandomSource,
         command: &Command<'_>,
+        transfer: &TransferCommand,
     ) -> Result<Transition, DomainError> {
         self.capabilities.require_file_transfer()?;
-        self.as_participant(store, command, |_, _| {
-            Err::<Transition, DomainError>(TransferError::Unavailable.into())
-        })
-        .map(|(_, transition)| transition)
+        let (session_id, (deliveries, cleanup)) =
+            self.as_participant(store, command, |session, actor| {
+                let policy = self.transfers.as_ref().ok_or(TransferError::Unavailable)?;
+                let now = command.now();
+                Ok(match transfer {
+                    TransferCommand::Request(request) => {
+                        let scope = Command::participant_scope(actor);
+                        let received_at = command.context.received_at;
+                        limiters.check(LimitedOperation::Upload, &scope, received_at)?;
+                        let deliveries =
+                            session.request_file(actor, request, policy, random, now)?;
+                        // Admitted by the check above, so this cannot fail.
+                        limiters.acquire(LimitedOperation::Upload, &scope, received_at)?;
+                        (deliveries, Vec::new())
+                    }
+                    TransferCommand::Accept(reference) => (
+                        session.accept_file(actor, &reference.transfer_id, random, now)?,
+                        Vec::new(),
+                    ),
+                    TransferCommand::Reject(reference) => (
+                        Vec::new(),
+                        session.reject_file(actor, &reference.transfer_id, now)?,
+                    ),
+                    TransferCommand::Cancel(reference) => (
+                        Vec::new(),
+                        session.cancel_file(actor, &reference.transfer_id, now)?,
+                    ),
+                })
+            })?;
+        let mut transition = command.transition(session_id);
+        transition.deliveries = deliveries
+            .into_iter()
+            .map(|delivery| match delivery.event {
+                // `file.requested` answers the command, so it is correlated.
+                ServerEvent::Transfer(TransferEvent::Requested(_)) => command.reply(delivery.event),
+                _ => delivery,
+            })
+            .collect();
+        transition.cleanup = cleanup;
+        Ok(transition)
     }
 
     /// `identity.get`: answers with the sender's canonical identity.

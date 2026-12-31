@@ -614,6 +614,7 @@ impl Session {
                         .into_iter()
                         .map(CleanupAction::notify),
                 );
+                steps.extend(self.release_transfers(&former_id, now));
             }
             Former::Lapsed(former_id) => {
                 self.reconnect.lapsed.remove(&former_id);
@@ -679,6 +680,7 @@ impl Session {
                 .into_iter()
                 .map(CleanupAction::notify),
         );
+        steps.extend(self.release_transfers(participant_id, now));
         Some(ParticipantDeparture {
             participant_id: participant.id,
             steps,
