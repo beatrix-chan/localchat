@@ -957,3 +957,25 @@ fn credentials_are_opaque_and_redacted() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_current_credential_identifies_its_participant_without_rotating() -> TestResult {
+    let mut fixture = Fixture::new()?;
+    let (guest, credential) = fixture.admit(GUEST)?;
+    let before = fixture.session.clone();
+    let found = fixture.session.participant_for_credential(&credential);
+    assert_eq!(found, Some(guest.clone()));
+    assert_eq!(fixture.session, before);
+
+    let unknown = ReconnectCredential::new("a".repeat(64))?;
+    assert_eq!(fixture.session.participant_for_credential(&unknown), None);
+
+    fixture
+        .session
+        .issue_reconnect_credential(&guest, &mut fixture.random)?;
+    assert_eq!(
+        fixture.session.participant_for_credential(&credential),
+        None
+    );
+    Ok(())
+}

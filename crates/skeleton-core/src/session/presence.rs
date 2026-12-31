@@ -360,6 +360,26 @@ impl Session {
         }
     }
 
+    /// Returns the admitted participant that `presented` proves, without
+    /// rotating the credential or changing anything. For requests outside
+    /// the participant's connection, such as HTTP downloads.
+    ///
+    /// Returns `None` once closing and for an unknown, revoked, rotated, or
+    /// lapsed credential.
+    #[must_use]
+    pub fn participant_for_credential(
+        &self,
+        presented: &ReconnectCredential,
+    ) -> Option<ParticipantId> {
+        if !self.is_active() {
+            return None;
+        }
+        match self.reconnect.find(presented, self.realm, &self.id) {
+            Some(CredentialMatch::Admitted(participant_id)) => Some(participant_id),
+            Some(CredentialMatch::Lapsed(_)) | None => None,
+        }
+    }
+
     /// Records that the transport of `connection_id` closed.
     ///
     /// An admitted participant on that connection enters its grace period,

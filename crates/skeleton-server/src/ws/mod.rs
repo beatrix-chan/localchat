@@ -164,7 +164,7 @@ impl<'r> FromRequest<'r> for UpgradeHeaders<'r> {
 
 /// Applies the `Host` and `Origin` policy for the server's deployment mode,
 /// and answers a refused upgrade with `403 Forbidden`.
-fn allow_upgrade(
+pub(crate) fn allow_upgrade(
     service: &ServiceState,
     headers: &UpgradeHeaders<'_>,
     route: Route,
