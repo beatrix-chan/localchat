@@ -9,6 +9,7 @@ pub mod registry;
 mod server;
 mod state;
 mod supervisor;
+mod transfer;
 mod ws;
 
 #[cfg(test)]

@@ -39,6 +39,8 @@ In hosted mode (`LOCALCHAT_ENV=demo`) the code requires `PORT` and an `https` `L
 
 The limits (`LOCALCHAT_MAX_*` and `*_SECS`) and all other names are in `crates/skeleton-server/src/config/keys.rs`, and the defaults are in `crates/skeleton-server/src/config/defaults.rs`. LocalChat TUI reads the same names for its embedded server, and LocalChat Web for its service. The application does not read `RUST_LOG`.
 
+File transfer is not available to users yet. When `LOCALCHAT_FILE_TRANSFER_ENABLED` is `true`, `LOCALCHAT_TRANSFER_DIR` must be an absolute directory outside any served directory.
+
 ## Documentation at `/docs/`
 
 LocalChat Web serves the Zola output from `apps/localchat-web/public/docs` at `/docs/`. The mount exists in `apps/localchat-web/src/web.rs`. If that directory has not been built, `/docs/` answers 404. Build it from the `docs/` directory:

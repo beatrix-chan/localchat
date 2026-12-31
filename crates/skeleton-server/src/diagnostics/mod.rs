@@ -120,6 +120,10 @@ pub(crate) enum Route {
     Events,
     /// `/api/sessions/<session>/events`.
     SessionEvents,
+    /// The file upload route.
+    Upload,
+    /// The file download route.
+    Download,
 }
 
 impl Route {
@@ -127,6 +131,8 @@ impl Route {
         match self {
             Self::Events => "events",
             Self::SessionEvents => "session_events",
+            Self::Upload => "upload",
+            Self::Download => "download",
         }
     }
 }
@@ -547,6 +553,12 @@ pub(crate) enum DiscoveryStep {
     Failed,
     /// A resolved service failed validation and was discarded.
     Discarded,
+}
+
+/// A temporary upload file could not be deleted; a sweep retries.
+pub(crate) fn temporary_file_not_deleted(kind: std::io::ErrorKind) {
+    // The path is omitted: only the error kind is recorded.
+    tracing::warn!(target: TARGET, error_kind = ?kind, "transfer.cleanup_failed");
 }
 
 /// The mDNS LAN discovery adapter changed state or discarded input. Records

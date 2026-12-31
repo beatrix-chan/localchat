@@ -9,6 +9,9 @@
 //! | `GET /api/events` ([`EVENTS_PATH`](crate::EVENTS_PATH)) | WebSocket for a connection not yet in a session |
 //! | `GET /api/sessions/<session>/events` ([`session_events_path`](crate::session_events_path)) | WebSocket for one known session |
 //!
+//! The optional upload and download routes are described in the transfer
+//! module; they answer `404` while file transfer is disabled.
+//!
 //! Applications mount their own static and bootstrap routes on the returned
 //! value. They cannot replace the managed [`ServiceState`] or the Core
 //! authority inside it.
@@ -22,6 +25,7 @@ use crate::config::ValidatedConfig;
 use crate::diagnostics;
 use crate::state::{ServerOptions, ServiceState};
 use crate::supervisor::Supervisor;
+use crate::transfer;
 use crate::ws;
 use rocket::fairing::AdHoc;
 use rocket::http::Status;
@@ -51,7 +55,13 @@ pub fn build_server(options: ServerOptions) -> Rocket<Build> {
         .manage(state)
         .mount(
             "/",
-            rocket::routes![healthz, ws::events, ws::session_events],
+            rocket::routes![
+                healthz,
+                ws::events,
+                ws::session_events,
+                transfer::upload::upload,
+                transfer::download::download
+            ],
         )
         .attach(AdHoc::on_liftoff("LocalChat supervisor", |rocket| {
             Box::pin(async move {

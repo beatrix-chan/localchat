@@ -29,6 +29,9 @@ pub enum BuildError {
     /// The configuration is for local network sessions.
     #[error("LocalChat Web serves hosted web sessions only")]
     WrongRealm,
+    /// The transfer directory is inside a served directory.
+    #[error("LOCALCHAT_TRANSFER_DIR must be outside the documentation directory")]
+    TransferDirServed,
     /// A WebSocket route is not a valid browser endpoint.
     #[error("invalid browser endpoint: {0}")]
     Endpoint(#[from] EndpointError),
@@ -59,6 +62,10 @@ pub fn build_with(options: ServerOptions) -> Result<Rocket<Build>, BuildError> {
 pub fn build_with_docs(options: ServerOptions, docs: &Path) -> Result<Rocket<Build>, BuildError> {
     if options.config().realm() != REALM {
         return Err(BuildError::WrongRealm);
+    }
+    let transfer_dir = options.config().paths().transfer_dir();
+    if transfer_dir.is_some_and(|dir| dir.starts_with(docs)) {
+        return Err(BuildError::TransferDirServed);
     }
     let page = render_shell(&shell_options(options.config())?)?;
     let rendered = Rendered {

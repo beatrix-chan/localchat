@@ -19,12 +19,12 @@
 //! | Join request | `Session::expire_join_requests` | `JOIN_REJECTED` to the requester, whose connection is detached |
 //! | Game invitation | `Session::expire_game_invitations` | `game.invite_expired` to both parties |
 //! | Game move | `Session::expire_games` | `game.finished` to both players |
+//! | Transfer lifetime | `Session::expire_transfers` | `file.expired` to both parties; the upload is revoked and its file deleted |
 //! | Rate-limit buckets | `RateLimiters::prune` | refilled scopes are forgotten |
 //!
 //! A deadline applies at exactly its timestamp: a sweep at the deadline
-//! applies it and a sweep one millisecond earlier changes nothing. Sessions
-//! hold no transfer state yet, because file transfer has no runtime
-//! adapter; transfer expiry joins the per-session step when they do.
+//! applies it and a sweep one millisecond earlier changes nothing. Each sweep
+//! also retries temporary-file deletions that failed.
 //!
 //! [`Supervisor::run`] sweeps every [`SWEEP_INTERVAL`] until shutdown
 //! begins. It holds no lock across an `.await`: each sweep is synchronous
@@ -132,6 +132,9 @@ impl Supervisor {
         match self.service.now() {
             Ok(now) => self.expire_sessions(now, &mut report),
             Err(error) => diagnostics::sweep_clock_failed(realm, error.code()),
+        }
+        if let Some(store) = self.service.transfer_store() {
+            store.retry_deletions();
         }
         report.rate_limit_scopes_pruned = self.service.prune_rate_limits();
         diagnostics::sweep_finished(realm, &report);
@@ -272,6 +275,7 @@ fn due_effects(
     effects.extend(expire_join_requests(session, now));
     effects.extend(session.expire_game_invitations(now));
     effects.extend(session.expire_games(now));
+    effects.cleanup.extend(session.expire_transfers(now));
     (effects, ended)
 }
 

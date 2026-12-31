@@ -38,6 +38,7 @@ use crate::config::ValidatedConfig;
 use crate::diagnostics;
 use crate::random::OsRandomSource;
 use crate::registry::{Committed, RegistryOptions, SessionRegistry};
+use crate::transfer::TransferStore;
 use skeleton_core::{
     CleanupAction, ClientEnvelope, Clock, CloseReason, CommandContext, CommandDispatcher,
     ConnectionId, DomainError, EventType, JsonCodec, LimitedOperation, RandomError, RandomSource,
@@ -155,6 +156,12 @@ struct Inner {
     random: Mutex<Box<dyn RandomSource + Send>>,
     limiters: Mutex<RateLimiters>,
     admission: Mutex<RateLimiter>,
+    /// Limits upload requests per peer address.
+    uploads: Mutex<RateLimiter>,
+    /// Limits download requests separately, with the upload policy.
+    downloads: Mutex<RateLimiter>,
+    /// Present exactly when file transfer is enabled.
+    transfers: Option<Arc<TransferStore>>,
     shutdown: CancellationToken,
     tasks: TaskTracker,
 }
@@ -172,8 +179,21 @@ impl ServiceState {
         } = options;
         let realm = config.realm();
         let limits = config.limits();
-        let dispatcher =
+        let mut dispatcher =
             CommandDispatcher::new(realm, limits.command_policies(), config.capabilities());
+        if config.capabilities().file_transfer {
+            dispatcher = dispatcher.with_transfer_policy(limits.transfer_policy());
+        }
+        let uploads = RateLimiter::new(
+            LimitedOperation::Upload,
+            limits.rate_policies().uploads,
+            limits.rate_limit_scopes(),
+        );
+        let downloads = uploads.clone();
+        let transfers = config
+            .paths()
+            .transfer_dir()
+            .map(|dir| Arc::new(TransferStore::new(dir)));
         let limiters = RateLimiters::new(limits.rate_policies(), limits.rate_limit_scopes());
         let admission = RateLimiter::new(
             LimitedOperation::WebSocketConnection,
@@ -192,6 +212,9 @@ impl ServiceState {
                 random: Mutex::new(random),
                 limiters: Mutex::new(limiters),
                 admission: Mutex::new(admission),
+                uploads: Mutex::new(uploads),
+                downloads: Mutex::new(downloads),
+                transfers,
                 shutdown: CancellationToken::new(),
                 tasks: TaskTracker::new(),
                 config,
@@ -291,12 +314,9 @@ impl ServiceState {
     /// Runs the cleanup steps a published transition left to the server.
     ///
     /// The registry has already sent notices, detached connections, and
-    /// removed ended sessions. The remaining steps revoke per-participant
-    /// grants and delete temporary files. This server issues no grant beyond
-    /// the connection binding, which detachment already ended, and stores no
-    /// temporary files because file transfer has no runtime adapter yet, so
-    /// each remaining step is already complete. The file-transfer adapter
-    /// adds its revocations and deletions here.
+    /// removed ended sessions. The remaining steps stop uploads and delete
+    /// temporary files. This server issues no per-participant grant beyond
+    /// the connection binding, which detachment already ended.
     pub fn finish_transition(&self, committed: Committed) {
         diagnostics::events_undeliverable(
             self.realm(),
@@ -307,13 +327,25 @@ impl ServiceState {
         // skipped silently.
         for step in &committed.cleanup {
             match step {
-                // Nothing to revoke or delete yet; see above.
+                CleanupAction::DeleteTemporaryFiles { session_id } => {
+                    if let Some(store) = self.transfer_store() {
+                        store.delete_session(session_id);
+                    }
+                }
+                CleanupAction::RevokeUploadAuthorization { transfer_id } => {
+                    if let Some(store) = self.transfer_store() {
+                        store.revoke(transfer_id);
+                    }
+                }
+                CleanupAction::DeleteTemporaryFile { transfer_id } => {
+                    if let Some(store) = self.transfer_store() {
+                        store.delete(transfer_id);
+                    }
+                }
+                // Nothing to revoke; see above. The registry carries out the
+                // rest itself.
                 CleanupAction::RevokeParticipant { .. }
-                | CleanupAction::DeleteTemporaryFiles { .. }
-                | CleanupAction::RevokeUploadAuthorization { .. }
-                | CleanupAction::DeleteTemporaryFile { .. } => {}
-                // The registry carries these out itself.
-                CleanupAction::Notify(_)
+                | CleanupAction::Notify(_)
                 | CleanupAction::DetachConnection { .. }
                 | CleanupAction::RemoveSession { .. } => {}
             }
@@ -337,6 +369,35 @@ impl ServiceState {
         })
     }
 
+    /// Returns the temporary-file store when file transfer is enabled.
+    pub(crate) fn transfer_store(&self) -> Option<&Arc<TransferStore>> {
+        self.inner.transfers.as_ref()
+    }
+
+    /// Spends one upload token from the peer's address scope.
+    pub(crate) fn admit_upload(&self, peer: Option<IpAddr>) -> Result<(), DomainError> {
+        let scope = RateScope::Address(peer_address(peer));
+        let now = self.instant();
+        lock(&self.inner.uploads).acquire(&scope, now)?;
+        Ok(())
+    }
+
+    /// Spends one download token from the peer's address scope.
+    pub(crate) fn admit_download(&self, peer: Option<IpAddr>) -> Result<(), DomainError> {
+        let scope = RateScope::Address(peer_address(peer));
+        let now = self.instant();
+        lock(&self.inner.downloads).acquire(&scope, now)?;
+        Ok(())
+    }
+
+    /// Draws a random storage name for one temporary file.
+    pub(crate) fn temporary_file_name(&self) -> Result<String, RandomError> {
+        let mut bytes = [0_u8; 16];
+        lock(&self.inner.random).fill_bytes(&mut bytes)?;
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        Ok(format!("upload-{hex}.part"))
+    }
+
     /// Draws a fresh server-issued connection identifier.
     pub(crate) fn issue_connection_id(&self) -> Result<ConnectionId, RandomError> {
         ConnectionId::generate(&mut **lock(&self.inner.random))
@@ -348,7 +409,12 @@ impl ServiceState {
         let now = self.instant();
         let commands = lock(&self.inner.limiters).prune(now);
         let admissions = lock(&self.inner.admission).prune(now);
-        commands.saturating_add(admissions)
+        let uploads = lock(&self.inner.uploads).prune(now);
+        let downloads = lock(&self.inner.downloads).prune(now);
+        commands
+            .saturating_add(admissions)
+            .saturating_add(uploads)
+            .saturating_add(downloads)
     }
 
     /// Returns the token that is cancelled when graceful shutdown begins.
