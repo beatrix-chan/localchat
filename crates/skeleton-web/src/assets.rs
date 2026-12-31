@@ -54,6 +54,7 @@ modules![
     "protocol.js",
     "connection.js",
     "endpoints.js",
+    "transfers.js",
 ];
 
 /// The module that mounts the shell with no application hooks.

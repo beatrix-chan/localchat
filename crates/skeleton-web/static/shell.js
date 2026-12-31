@@ -9,15 +9,23 @@
 //   validateName(name): string | null  an error message, or null if valid
 //   loadName(): string | null          a preserved display name
 //   saveName(name)                     preserve a confirmed display name
-//   onFiles(state)                     open file transfer when available
 //
-// Reconnect credentials stay in memory for the life of the page.
+// Reconnect credentials, upload tokens, chosen files, and downloaded bytes
+// stay in memory for the life of the page.
 
 import { openConnection } from "./connection.js";
 import { deriveEndpoints } from "./endpoints.js";
 import { commands } from "./protocol.js";
-import { featureStatus, incomingInvitation, initialState, isHost, reduce } from "./reducer.js";
+import {
+  featureStatus,
+  incomingInvitation,
+  initialState,
+  isHost,
+  isTransferEnded,
+  reduce,
+} from "./reducer.js";
 import { bindView, render } from "./render.js";
+import { postWithBearer } from "./transfers.js";
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 16000];
 
@@ -69,6 +77,7 @@ export function mountShell(root, hooks = {}) {
     editingName: false,
     participantsExpanded: false,
     gameOpen: false,
+    filesOpen: false,
     wide: wideQuery.matches,
   };
   let state = initialState(config);
@@ -80,6 +89,13 @@ export function mountShell(root, hooks = {}) {
   // treated as a lost connection.
   let leaving = false;
   const drafts = new Map();
+  // Chosen files by request ID until the server names the transfer, then by
+  // transfer ID until the receiver accepts.
+  const requestedFiles = new Map();
+  const outgoingFiles = new Map();
+  // Running uploads and downloads by transfer ID.
+  const requests = new Map();
+  let receiverId = null;
 
   const $ = (selector) => root.querySelector(selector);
 
@@ -94,9 +110,16 @@ export function mountShell(root, hooks = {}) {
 
   function update() {
     render(view, state, ui);
-    const lost = !document.activeElement || document.activeElement === document.body;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.closest("[hidden]") !== null;
     if (focusFallback && lost && state.screen === "session") {
-      focus(focusFallback === "#game-heading" && !ui.gameOpen ? "#action-game" : focusFallback);
+      let target = focusFallback;
+      if (target === "#game-heading" && !ui.gameOpen) {
+        target = "#action-game";
+      } else if (target === "#files-heading" && !ui.filesOpen) {
+        target = "#action-files";
+      }
+      focus(target);
       focusFallback = null;
     }
   }
@@ -116,6 +139,111 @@ export function mountShell(root, hooks = {}) {
     }
   }
 
+  const findTransfer = (transferId) =>
+    state.transfers.find((item) => item.transferId === transferId);
+
+  // Opens Files for a new incoming request, and stops work, forgets files,
+  // and revokes blob URLs for transfers that ended or were removed.
+  function syncTransfers(previous) {
+    if (previous.transfers === state.transfers) {
+      return;
+    }
+    const known = new Set(previous.transfers.map((item) => item.key));
+    if (state.transfers.some((item) => item.direction === "in" && !known.has(item.key))) {
+      ui.filesOpen = true;
+    }
+    const urls = new Set(state.transfers.map((item) => item.saveUrl));
+    for (const { saveUrl } of previous.transfers) {
+      if (saveUrl !== null && !urls.has(saveUrl)) {
+        URL.revokeObjectURL(saveUrl);
+      }
+    }
+    for (const [transferId, request] of requests) {
+      const transfer = findTransfer(transferId);
+      if (!transfer || transfer.status === "failed" || transfer.status === "expired") {
+        requests.delete(transferId);
+        request.abort();
+      }
+    }
+    for (const transferId of outgoingFiles.keys()) {
+      const transfer = findTransfer(transferId);
+      if (!transfer || isTransferEnded(transfer)) {
+        outgoingFiles.delete(transferId);
+      }
+    }
+    for (const requestId of requestedFiles.keys()) {
+      if (!state.transfers.some((item) => item.requestId === requestId)) {
+        requestedFiles.delete(requestId);
+      }
+    }
+  }
+
+  function post(transferId, path, bearer, { body, size, onDone }) {
+    const request = postWithBearer(endpoints.httpUrl(path), bearer, {
+      body,
+      size,
+      onProgress: (percent) => dispatch({ kind: "file_progress", transferId, percent }),
+      onDone: (status, blob) => {
+        requests.delete(transferId);
+        onDone(status, blob);
+      },
+    });
+    requests.set(transferId, request);
+  }
+
+  function startUpload({ transferId, path, token }) {
+    const file = outgoingFiles.get(transferId);
+    if (!file) {
+      return;
+    }
+    outgoingFiles.delete(transferId);
+    post(transferId, path, token, {
+      body: file,
+      size: file.size,
+      onDone: (status) => {
+        if (status === 202) {
+          dispatch({ kind: "file_uploaded", transferId });
+          return;
+        }
+        const transfer = findTransfer(transferId);
+        const open = transfer && !isTransferEnded(transfer);
+        dispatch({
+          kind: "file_upload_failed",
+          transferId,
+          text: `The upload failed (${status || "network error"}).`,
+        });
+        // A refused or throttled upload leaves the transfer open on the server.
+        if (open && (status === 403 || status === 429) && state.session) {
+          send(commands.cancelFile(state.session.id, transferId));
+        }
+      },
+    });
+  }
+
+  function startDownload({ transferId, downloadPath, size }) {
+    if (!credential) {
+      return;
+    }
+    dispatch({ kind: "file_download_started", transferId });
+    post(transferId, downloadPath, credential.value, {
+      body: null,
+      size,
+      onDone: (status, blob) => {
+        if (status !== 200 || blob.size !== size) {
+          dispatch({
+            kind: "file_download_failed",
+            transferId,
+            text: `The download failed (${status || "network error"}). Try again.`,
+          });
+        } else if (findTransfer(transferId)) {
+          // A generic type, so the browser saves the bytes and never renders them.
+          const url = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
+          dispatch({ kind: "file_downloaded", transferId, url });
+        }
+      },
+    });
+  }
+
   function dispatch(input) {
     const previous = state;
     const previousScreen = state.screen;
@@ -125,8 +253,10 @@ export function mountShell(root, hooks = {}) {
       perform(effect);
     }
     openGameFor(previous);
+    syncTransfers(previous);
     if (state.screen !== "session") {
       ui.gameOpen = false;
+      ui.filesOpen = false;
       ui.participantsExpanded = false;
       focusFallback = null;
     }
@@ -158,8 +288,20 @@ export function mountShell(root, hooks = {}) {
       case "answered":
         clearDraft(effect.requestId);
         break;
+      case "file_requested": {
+        const file = requestedFiles.get(effect.requestId);
+        requestedFiles.delete(effect.requestId);
+        if (file) {
+          outgoingFiles.set(effect.transferId, file);
+        }
+        break;
+      }
+      case "upload":
+        startUpload(effect);
+        break;
       case "rejected":
         drafts.delete(effect.requestId);
+        requestedFiles.delete(effect.requestId);
         if (effect.command === "session.leave" || effect.command === "session.close") {
           leaving = false;
         }
@@ -421,8 +563,71 @@ export function mountShell(root, hooks = {}) {
     }
   });
   $("#action-files").addEventListener("click", () => {
-    if (!unavailableNotice("file-transfer", "File transfer")) {
-      hooks.onFiles?.(state);
+    if (unavailableNotice("file-transfer", "File transfer")) {
+      return;
+    }
+    ui.filesOpen = !ui.filesOpen;
+    update();
+    focus(ui.filesOpen ? "#files-heading" : "#action-files");
+  });
+  $("#close-files").addEventListener("click", () => {
+    ui.filesOpen = false;
+    update();
+    focus("#action-files");
+  });
+  $("#participant-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action='send-file']");
+    if (!button || !state.session || unavailableNotice("file-transfer", "File transfer")) {
+      return;
+    }
+    receiverId = button.dataset.participantId;
+    $("#file-input").click();
+  });
+  $("#file-input").addEventListener("change", (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || !state.session || !receiverId) {
+      return;
+    }
+    const envelope = commands.requestFile(state.session.id, receiverId, file);
+    requestedFiles.set(envelope.request_id, file);
+    ui.filesOpen = true;
+    if (!send(envelope)) {
+      requestedFiles.delete(envelope.request_id);
+    }
+  });
+  $("#transfer-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    const transfer = state.transfers.find((item) => item.key === button?.dataset.key);
+    if (!transfer || !state.session) {
+      return;
+    }
+    const { id } = state.session;
+    const { transferId, direction, key } = transfer;
+    focusFallback = "#files-heading";
+    switch (button.dataset.action) {
+      case "accept-file":
+        send(commands.acceptFile(id, transferId));
+        break;
+      case "reject-file":
+        send(commands.rejectFile(id, transferId));
+        break;
+      case "download-file":
+        startDownload(transfer);
+        break;
+      case "cancel-file":
+        // A receiver who already accepted cancels with file.reject.
+        send(
+          direction === "out"
+            ? commands.cancelFile(id, transferId)
+            : commands.rejectFile(id, transferId),
+        );
+        break;
+      case "dismiss-file":
+        dispatch({ kind: "file_dismiss", key });
+        break;
+      default:
+        break;
     }
   });
   $("#action-leave").addEventListener("click", () => {
@@ -444,6 +649,10 @@ export function mountShell(root, hooks = {}) {
       ui.gameOpen = false;
       update();
       focus("#action-game");
+    } else if (event.key === "Escape" && ui.filesOpen) {
+      ui.filesOpen = false;
+      update();
+      focus("#action-files");
     }
   });
   wideQuery.addEventListener("change", (event) => {

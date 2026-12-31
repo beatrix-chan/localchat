@@ -255,20 +255,12 @@ async fn the_join_subcommand_fills_the_form_and_unreachable_hosts_are_reported()
 #[tokio::test]
 async fn gated_features_and_offline_commands_answer_with_a_notice() -> TestResult {
     let (mut app, _net) = start(settings(None, None)?);
-    for (effect, notice) in [
-        (
-            TuiEffect::SetNearbySessions(true),
-            "Nearby sessions is not available in this version.",
-        ),
-        (
-            TuiEffect::OpenFileTransfer,
-            "File transfer is not available in this version.",
-        ),
-    ] {
-        app.perform(vec![effect]).await;
-        let status = app.model().status().ok_or("no status")?;
-        assert_eq!(status.text(), notice);
-    }
+    app.perform(vec![TuiEffect::SetNearbySessions(true)]).await;
+    let status = app.model().status().ok_or("no status")?;
+    assert_eq!(
+        status.text(),
+        "Nearby sessions is not available in this version."
+    );
 
     let chat = ClientEvent::Chat(ChatCommand::Send(ChatSend {
         content: MessageContent::new("hello"),
@@ -318,6 +310,7 @@ fn the_interface_uses_the_server_limits() -> TestResult {
         config.features,
         TuiFeatures {
             tic_tac_toe: Availability::Available,
+            file_transfer: Availability::Available,
             ..TuiFeatures::PLANNED
         }
     );

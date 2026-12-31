@@ -10,9 +10,11 @@ mod branding;
 mod cli;
 mod endpoint;
 mod host;
+mod http;
 mod link;
 mod nearby;
 mod net;
+mod save;
 mod storage;
 mod terminal;
 

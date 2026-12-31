@@ -188,14 +188,17 @@ body {
 }
 
 .lc-sidebar,
-.lc-game {
+.lc-game,
+.lc-files {
   padding: 0.75rem;
   border-radius: var(--radius-field);
+  overflow-wrap: anywhere;
 }
 
 .lc-participant,
 .lc-pending,
-.lc-invitation {
+.lc-invitation,
+.lc-transfer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -256,9 +259,10 @@ body {
     grid-template-areas:
       "chat sidebar"
       "chat game"
+      "chat files"
       "composer composer"
       "actions actions";
-    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: auto auto 1fr auto auto;
   }
 
   .lc-participants-toggle {
@@ -275,6 +279,11 @@ body {
 
   .lc-game {
     grid-area: game;
+  }
+
+  .lc-files {
+    grid-area: files;
+    align-self: start;
   }
 
   .lc-composer {

@@ -17,9 +17,12 @@
 //! - Nearby sessions starts and stops the LAN discovery adapter only when
 //!   the user asks, advertises a hosted session while on, and lists results
 //!   for the Nearby sessions screen. See [`crate::nearby`].
+//! - File transfer adds a Files view, opened with `Ctrl+F` when the host
+//!   enables it. See [`files`].
 //!
 //! Nothing here logs PINs, reconnect credentials, or message bodies.
 
+use self::files::Files;
 use crate::cli::StartupIntent;
 use crate::endpoint::Endpoint;
 use crate::host::{hosting_notice, EmbeddedServer};
@@ -39,7 +42,7 @@ use skeleton_server::{DiscoveryError, OsRandomSource, ValidatedConfig};
 use skeleton_tui::crossterm::event::Event;
 use skeleton_tui::features::{Availability, Feature};
 use skeleton_tui::{
-    render, ConnectionEvent, DiscoveryState, FeatureStatus, HostAddress, Screen, StatusLevel,
+    ConnectionEvent, DiscoveryState, FeatureStatus, HostAddress, Screen, StatusLevel,
     StatusMessage, TimeDisplay, TuiAction, TuiConfig, TuiEffect, TuiModel,
 };
 use std::collections::VecDeque;
@@ -91,6 +94,8 @@ pub fn tui_config(server: &ValidatedConfig, utc_offset_minutes: Option<i16>) -> 
     // The embedded server runs games; the model only renders canonical
     // game state and sends commands.
     config.features.tic_tac_toe = Availability::Available;
+    // Offered only while the host's snapshot also advertises it.
+    config.features.file_transfer = Availability::Available;
     if let Some(minutes) = utc_offset_minutes {
         config.time_display = TimeDisplay::FixedOffset(minutes);
     }
@@ -104,11 +109,14 @@ pub async fn run(settings: AppSettings) -> io::Result<()> {
     let (input_events, mut input) = mpsc::unbounded_channel();
     let reader = InputThread::spawn(input_events)?;
     let mut app = App::new(settings, net_events);
+    let mut files = app
+        .take_file_events()
+        .ok_or_else(|| io::Error::from(io::ErrorKind::Other))?;
     let (width, height) = terminal.size()?;
     app.resize(width, height);
 
     let result = loop {
-        if let Err(error) = terminal.draw(|frame| render(frame, app.model())) {
+        if let Err(error) = terminal.draw(|frame| app.draw(frame)) {
             break Err(error);
         }
         if app.should_quit() {
@@ -123,6 +131,7 @@ pub async fn run(settings: AppSettings) -> io::Result<()> {
                 None => break Err(io::ErrorKind::BrokenPipe.into()),
             },
             Some(message) = net.recv() => app.handle_net(message).await,
+            Some(event) = files.recv() => app.handle_file_event(event),
             () = sleep_until(retry) => app.handle_retry(),
             () = sleep_until(nearby) => app.handle_nearby_tick(),
         }
@@ -176,6 +185,7 @@ pub struct App {
     net: mpsc::UnboundedSender<NetMessage>,
     nearby: Option<Nearby>,
     nearby_due: Option<Instant>,
+    files: Files,
     quit: bool,
 }
 
@@ -216,11 +226,13 @@ impl App {
             net,
             nearby,
             nearby_due: None,
+            files: Files::new(),
             quit: false,
         }
     }
 
     /// Returns the interface model.
+    #[cfg(test)]
     #[must_use]
     pub const fn model(&self) -> &TuiModel {
         &self.model
@@ -266,6 +278,9 @@ impl App {
 
     /// Handles one terminal event.
     pub async fn handle_terminal(&mut self, event: Event) {
+        if self.files_input(&event) {
+            return;
+        }
         let effects = match event {
             Event::Key(key) => self.model.handle_key(key),
             Event::Paste(text) => self.model.handle_paste(&text),
@@ -321,6 +336,7 @@ impl App {
     pub async fn shutdown(&mut self) {
         self.retry = None;
         self.opening = None;
+        self.files.reset();
         self.close_connection().await;
         self.stop_host().await;
     }
@@ -341,9 +357,7 @@ impl App {
             TuiEffect::Disconnect => self.disconnect().await,
             TuiEffect::SetNearbySessions(on) => self.set_nearby(on),
             TuiEffect::RefreshNearbySessions => self.refresh_nearby(),
-            // File transfer is planned, so the model does not ask for it;
-            // answer with the same notice in case it does.
-            TuiEffect::OpenFileTransfer => self.not_available(Feature::FileTransfer),
+            TuiEffect::OpenFileTransfer => self.open_files(),
         }
         Vec::new()
     }
@@ -575,6 +589,9 @@ impl App {
                 _ => {}
             }
         }
+        if let ServerDecodeOutcome::Known(envelope) = &outcome {
+            self.files_frame(envelope);
+        }
         let effects = self.model.apply_decode_outcome(outcome);
         if created && self.model.screen() == &Screen::Session {
             if let Some(host) = &self.host {
@@ -718,6 +735,11 @@ fn failure_text(failure: ConnectFailure, target: &str) -> String {
     }
 }
 
+mod files;
+mod files_view;
+
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod nearby_tests;
 #[cfg(test)]

@@ -113,6 +113,13 @@ impl SessionLink {
         }
     }
 
+    /// Returns the current reconnect credential, which also authorizes this
+    /// participant's file downloads.
+    #[must_use]
+    pub const fn credential(&self) -> Option<&ReconnectCredential> {
+        self.credential.as_ref()
+    }
+
     /// Returns the session the server admitted this client to.
     #[cfg(test)]
     #[must_use]

@@ -74,8 +74,9 @@ fn the_page_identifies_the_public_demo_and_shows_every_required_label() -> TestR
         "data-realm=\"hosted_web\"",
         "data-feature-tic-tac-toe=\"available\"",
         "data-feature=\"tic-tac-toe\">Tic-tac-toe</button>",
-        "data-feature-file-transfer=\"planned\"",
-        "data-feature=\"file-transfer\" aria-disabled=\"true\"",
+        "data-feature-file-transfer=\"available\"",
+        "data-feature=\"file-transfer\">Files</button>",
+        "id=\"files-panel\"",
         "id=\"game-panel\"",
         "id=\"invitation-list\"",
         "<dt>LAN discovery</dt><dd>Off</dd>",
@@ -104,6 +105,18 @@ fn the_page_identifies_the_public_demo_and_shows_every_required_label() -> TestR
     for fixed_host in ["localhost", "127.0.0.1", "onrender.com", "ws://", "wss://"] {
         assert!(!page.contains(fixed_host), "the page contains {fixed_host}");
     }
+    Ok(())
+}
+
+#[test]
+fn file_transfer_stays_off_unless_configured() -> TestResult {
+    assert!(!state(&client()?)?.config().capabilities().file_transfer);
+    let hosted = client_with(&[
+        (keys::ENV, "demo"),
+        (keys::PORT, "10000"),
+        (keys::PUBLIC_URL, "https://localchat-web.onrender.com"),
+    ])?;
+    assert!(!state(&hosted)?.config().capabilities().file_transfer);
     Ok(())
 }
 

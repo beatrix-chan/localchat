@@ -59,7 +59,7 @@ pub const FEATURE_INVENTORY: &[DocumentedFeature] = &[
     },
     DocumentedFeature {
         name: "File transfer",
-        availability: Availability::Planned,
+        availability: Availability::Available,
         phrases: &["file transfer", "file sharing"],
     },
     DocumentedFeature {

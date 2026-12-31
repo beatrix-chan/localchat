@@ -11,6 +11,7 @@ import {
   featureStatus,
   incomingInvitation,
   isHost,
+  isTransferEnded,
   outgoingInvitation,
   ownMark,
   participantName,
@@ -98,6 +99,7 @@ export function bindView(root) {
     "participant-list", "pending-section", "pending-list", "chat-log", "chat-empty",
     "game-panel", "game-status", "game-invitations", "invitation-list", "game-hint",
     "game-board", "action-game", "action-files", "action-end",
+    "files-panel", "files-empty", "transfer-list",
   ];
   const view = { root, lastStatus: 0 };
   for (const id of ids) {
@@ -151,19 +153,29 @@ function createParticipant(participant) {
   invite.type = "button";
   invite.dataset.action = "invite-game";
   invite.dataset.participantId = participant.participantId;
+  const sendFile = element("button", "btn btn-xs", "Send file");
+  sendFile.type = "button";
+  sendFile.dataset.action = "send-file";
+  sendFile.dataset.participantId = participant.participantId;
   item.append(
     element("span", "lc-participant-name font-semibold"),
     element("span", "lc-participant-role badge badge-sm badge-primary"),
     element("span", "lc-participant-self badge badge-sm badge-ghost", "you"),
     element("span", "lc-participant-connection text-sm"),
     invite,
+    sendFile,
   );
   return item;
 }
 
 function updateParticipant(state) {
   return (item, participant) => {
-    const [name, role, self, connection, invite] = item.children;
+    const [name, role, self, connection, invite, sendFile] = item.children;
+    sendFile.hidden =
+      featureStatus(state, "file-transfer") !== "available" ||
+      participant.participantId === state.session.participantId ||
+      participant.connection !== "connected";
+    sendFile.setAttribute("aria-label", `Send a file to ${participant.displayName}`);
     setText(name, participant.displayName);
     setText(role, "host");
     role.hidden = participant.role !== "host";
@@ -394,6 +406,97 @@ function renderGame(view, state, ui) {
   renderBoard(view, state);
 }
 
+function sizeText(bytes) {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  return bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KiB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+function transferStatusText(transfer) {
+  const peer = transfer.peerName;
+  switch (transfer.status) {
+    case "requesting":
+      return `Asking ${peer}\u2026`;
+    case "offered":
+      return transfer.direction === "out"
+        ? `Waiting for ${peer} to accept.`
+        : `${peer} wants to send you this file.`;
+    case "accepted":
+      return `Accepted. Waiting for ${peer} to upload it.`;
+    case "uploading":
+      return `Uploading: ${transfer.percent}%`;
+    case "uploaded":
+      return `Uploaded. Waiting for ${peer} to download it.`;
+    case "ready":
+      return transfer.detail ?? "Ready to download.";
+    case "downloading":
+      return `Downloading: ${transfer.percent}%`;
+    case "completed":
+      return transfer.direction === "out" ? `Delivered to ${peer}.` : "Completed.";
+    case "expired":
+      return "Expired.";
+    default:
+      return `Failed. ${transfer.detail ?? ""}`;
+  }
+}
+
+// The controls of one transfer row, in the order they are created.
+const TRANSFER_ACTIONS = [
+  ["accept-file", "Accept", "btn btn-sm btn-primary"],
+  ["reject-file", "Reject", "btn btn-sm"],
+  ["download-file", "Download", "btn btn-sm btn-primary"],
+  ["cancel-file", "Cancel", "btn btn-sm"],
+  ["dismiss-file", "Dismiss", "btn btn-sm btn-ghost"],
+];
+
+function createTransfer(transfer) {
+  const row = element("li", "lc-transfer");
+  row.append(
+    element("span", "lc-transfer-name font-semibold"),
+    element("span", "lc-transfer-status text-sm"),
+  );
+  for (const [action, label, className] of TRANSFER_ACTIONS) {
+    const button = element("button", className, label);
+    button.type = "button";
+    button.dataset.action = action;
+    button.dataset.key = transfer.key;
+    row.append(button);
+  }
+  // Saving is always the user's own click; nothing is opened or previewed.
+  row.append(element("a", "btn btn-sm btn-primary", "Save file"));
+  return row;
+}
+
+function updateTransfer(row, transfer) {
+  const [name, status, accept, reject, download, cancel, dismiss, save] = row.children;
+  const incoming = transfer.direction === "in";
+  const ended = isTransferEnded(transfer);
+  setText(name, `${transfer.fileName} (${sizeText(transfer.size)})`);
+  setText(status, transferStatusText(transfer));
+  accept.hidden = reject.hidden = !(incoming && transfer.status === "offered");
+  download.hidden = !(incoming && transfer.status === "ready");
+  cancel.hidden = ended || transfer.transferId === null || (incoming && transfer.status === "offered");
+  dismiss.hidden = !ended;
+  for (const button of [accept, reject, download, cancel, dismiss]) {
+    button.setAttribute("aria-label", `${button.textContent} ${transfer.fileName}`);
+  }
+  save.hidden = transfer.saveUrl === null;
+  if (transfer.saveUrl !== null) {
+    save.href = transfer.saveUrl;
+    save.download = transfer.fileName;
+    save.setAttribute("aria-label", `Save file ${transfer.fileName}`);
+  }
+}
+
+function renderFiles(view, state, ui) {
+  view.filesPanel.hidden = !(ui.filesOpen && featureStatus(state, "file-transfer") === "available");
+  view.filesEmpty.hidden = state.transfers.length > 0;
+  reconcile(view.transferList, state.transfers, (item) => item.key, createTransfer, updateTransfer);
+}
+
 // Renders the view model and local UI state.
 export function render(view, state, ui) {
   view.nameScreen.hidden = state.screen !== "name";
@@ -408,4 +511,5 @@ export function render(view, state, ui) {
   setText(view.currentName, state.displayName ?? "");
   setText(view.waitingMessage, state.screen === "waiting" ? waitingText(state) : "");
   renderSession(view, state, ui);
+  renderFiles(view, state, ui);
 }

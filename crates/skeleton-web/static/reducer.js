@@ -18,6 +18,13 @@
 //   { kind: "cancel_waiting" }         stop creating or joining
 //   { kind: "left_locally" }           leave while the server is unreachable
 //   { kind: "notice", level, text }    a local status message
+//   { kind: "file_progress", transferId, percent }
+//   { kind: "file_uploaded", transferId }
+//   { kind: "file_upload_failed", transferId, text }
+//   { kind: "file_download_started", transferId }
+//   { kind: "file_downloaded", transferId, url }     url is a blob: URL
+//   { kind: "file_download_failed", transferId, text }
+//   { kind: "file_dismiss", key }      remove an ended transfer from the list
 //
 // Effects:
 //   { kind: "close_connection" }
@@ -26,6 +33,8 @@
 //   { kind: "preserve_name", name }
 //   { kind: "answered", requestId, command }        a correlated response
 //   { kind: "rejected", requestId, command, code }  a correlated error
+//   { kind: "file_requested", requestId, transferId }
+//   { kind: "upload", transferId, path, token }     the token is never stored
 
 const SESSION_ENDING_ERRORS = new Set(["SESSION_CLOSED", "INVALID_RECONNECT_STATE"]);
 const MAX_STATUS_CHARS = 300;
@@ -176,9 +185,87 @@ export function initialState(config) {
     chat: [],
     game: null,
     invitations: [],
+    transfers: [],
     pending: {},
     status: null,
   });
+}
+
+// Returns whether a transfer row has ended.
+export function isTransferEnded(transfer) {
+  return ["completed", "failed", "expired"].includes(transfer.status);
+}
+
+function findTransfer(state, transferId) {
+  return state.transfers.find((item) => item.transferId === transferId) ?? null;
+}
+
+function changeTransfer(state, transfer, changes) {
+  return {
+    ...state,
+    transfers: state.transfers.map((item) =>
+      item === transfer ? Object.freeze({ ...item, ...changes }) : item,
+    ),
+  };
+}
+
+function newTransfer(fields) {
+  return Object.freeze({
+    transferId: null,
+    requestId: null,
+    percent: 0,
+    downloadPath: null,
+    saveUrl: null,
+    detail: null,
+    delivered: false,
+    ...fields,
+  });
+}
+
+// Why a transfer ended, from the local participant's point of view.
+function failureText(reason, transfer) {
+  switch (reason) {
+    case "rejected":
+      return transfer.direction === "out"
+        ? `${transfer.peerName} rejected the file.`
+        : "You rejected the file.";
+    case "cancelled":
+      return "The transfer was cancelled.";
+    case "timed_out":
+      return "The upload timed out.";
+    case "size_limit_exceeded":
+      return "The file is larger than allowed.";
+    case "size_mismatch":
+      return "The upload was incomplete.";
+    case "hash_mismatch":
+      return "The file failed the integrity check.";
+    case "participant_left":
+      return `${transfer.peerName} left the session.`;
+    case "session_ended":
+      return "The session ended.";
+    case "storage_failure":
+      return "The server could not store the file.";
+    default:
+      return "The transfer failed.";
+  }
+}
+
+// Applies `change` to the unfinished transfer named `transferId`. Events for
+// unknown or ended transfers change nothing.
+function onLiveTransfer(state, transferId, change) {
+  const transfer = findTransfer(state, transferId);
+  return transfer && !isTransferEnded(transfer) ? change(transfer) : state;
+}
+
+// Undoes the optimistic row change of a refused transfer command.
+function refuseTransferCommand(state, command, requestId) {
+  if (command === "file.request") {
+    return { ...state, transfers: state.transfers.filter((item) => item.requestId !== requestId) };
+  }
+  const transfer = state.transfers.find((item) => item.requestId === requestId);
+  return command === "file.accept" && transfer?.status === "accepted"
+    ? changeTransfer(state, transfer, { status: "offered" })
+    : state;
 }
 
 // Returns whether the local participant is the session host.
@@ -218,6 +305,7 @@ function endSession(state, level, text, effects) {
       chat: [],
       game: null,
       invitations: [],
+      transfers: [],
       pending: {},
     },
     level,
@@ -271,6 +359,7 @@ function enterSession(state, envelope, entry, effects) {
       chat: restoring ? state.chat : [],
       game: restoring ? state.game : null,
       invitations: restoring ? state.invitations : [],
+      transfers: restoring ? state.transfers : [],
     },
     "success",
     entry.status,
@@ -388,10 +477,6 @@ function gameOutcome(state, game) {
     default:
       return "Tic-tac-toe updated.";
   }
-}
-
-function ignore(state) {
-  return state;
 }
 
 // Handlers for every server-to-client event in the version 1 catalog.
@@ -555,15 +640,100 @@ const SERVER_EVENTS = {
     const next = storeGame(state, game);
     return next ? withStatus(next, "info", gameOutcome(state, game)) : state;
   },
-  // File transfer is reduced by an application that enables it.
-  "file.requested": ignore,
-  "file.request_received": ignore,
-  "file.authorized": ignore,
-  "file.progress": ignore,
-  "file.ready": ignore,
-  "file.complete": ignore,
-  "file.failed": ignore,
-  "file.expired": ignore,
+  "file.requested": (state, payload, envelope, effects) => {
+    const transferId = string(payload.transfer_id);
+    const transfer = state.transfers.find((item) => item.requestId === envelope.request_id);
+    if (!transfer || transfer.transferId !== null) {
+      return state;
+    }
+    effects.push({ kind: "file_requested", requestId: transfer.requestId, transferId });
+    return changeTransfer(state, transfer, { transferId, status: "offered" });
+  },
+  "file.request_received": (state, payload) => {
+    const transferId = string(payload.transfer_id);
+    if (findTransfer(state, transferId)) {
+      return state;
+    }
+    const peerId = string(payload.sender_id);
+    const transfer = newTransfer({
+      key: transferId,
+      transferId,
+      direction: "in",
+      peerId,
+      peerName: nameOrFallback(state, peerId),
+      fileName: string(payload.file_name),
+      size: count(payload.size_bytes),
+      status: "offered",
+    });
+    return withStatus(
+      { ...state, transfers: [...state.transfers, transfer] },
+      "info",
+      `${transfer.peerName} wants to send you a file. Accept or reject it in Files.`,
+    );
+  },
+  "file.authorized": (state, payload, _envelope, effects) => {
+    const transferId = string(payload.transfer_id);
+    const path = string(payload.upload_url);
+    const token = string(payload.upload_token);
+    return onLiveTransfer(state, transferId, (transfer) => {
+      if (transfer.direction !== "out") {
+        return state;
+      }
+      effects.push({ kind: "upload", transferId, path, token });
+      return changeTransfer(state, transfer, { status: "uploading", percent: 0 });
+    });
+  },
+  "file.progress": (state, payload) => {
+    const done = count(payload.transferred_bytes);
+    const total = count(payload.total_bytes);
+    return onLiveTransfer(state, string(payload.transfer_id), (transfer) =>
+      changeTransfer(state, transfer, {
+        percent: total > 0 ? Math.min(100, Math.floor((done * 100) / total)) : 0,
+      }),
+    );
+  },
+  "file.ready": (state, payload) => {
+    const downloadPath = string(payload.download_url);
+    return onLiveTransfer(state, string(payload.transfer_id), (transfer) =>
+      transfer.direction === "in"
+        ? withStatus(
+            changeTransfer(state, transfer, { status: "ready", downloadPath }),
+            "info",
+            "A file is ready. Choose Download in Files.",
+          )
+        : state,
+    );
+  },
+  "file.complete": (state, payload) =>
+    onLiveTransfer(state, string(payload.transfer_id), (transfer) => {
+      // A running download finishes the row itself, once the bytes are here.
+      if (transfer.status === "downloading") {
+        return changeTransfer(state, transfer, { delivered: true });
+      }
+      const next = changeTransfer(state, transfer, { status: "completed" });
+      return transfer.direction === "out"
+        ? withStatus(next, "success", `${transfer.peerName} downloaded your file.`)
+        : next;
+    }),
+  "file.failed": (state, payload) => {
+    const reason = string(payload.reason);
+    return onLiveTransfer(state, string(payload.transfer_id), (transfer) => {
+      const detail = failureText(reason, transfer);
+      return withStatus(
+        changeTransfer(state, transfer, { status: "failed", detail }),
+        "info",
+        `File transfer ended. ${detail}`,
+      );
+    });
+  },
+  "file.expired": (state, payload) =>
+    onLiveTransfer(state, string(payload.transfer_id), (transfer) =>
+      withStatus(
+        changeTransfer(state, transfer, { status: "expired" }),
+        "info",
+        "A file transfer expired.",
+      ),
+    ),
   "system.error": (state, payload, _envelope, effects) => {
     const code = string(payload.code);
     const text = errorText(state, payload);
@@ -606,6 +776,9 @@ function applyEnvelope(state, value, effects) {
   if (requestId !== null && Object.hasOwn(state.pending, requestId)) {
     const command = state.pending[requestId];
     next = { ...state, pending: without(state.pending, requestId) };
+    if (type === "system.error") {
+      next = refuseTransferCommand(next, command, requestId);
+    }
     effects.push(
       type === "system.error"
         ? { kind: "rejected", requestId, command, code: string(payload.code) }
@@ -650,7 +823,85 @@ function applyCommand(state, envelope) {
       status: null,
     };
   }
+  const payload = envelope.payload;
+  if (envelope.type === "file.request") {
+    const transfer = newTransfer({
+      key: envelope.request_id,
+      requestId: envelope.request_id,
+      direction: "out",
+      peerId: payload.receiver_id,
+      peerName: nameOrFallback(state, payload.receiver_id),
+      fileName: payload.file_name,
+      size: payload.size_bytes,
+      status: "requesting",
+    });
+    return { ...next, transfers: [...next.transfers, transfer] };
+  }
+  if (envelope.type === "file.accept") {
+    // The server sends the receiver nothing until the upload is verified.
+    return onLiveTransfer(next, payload.transfer_id, (transfer) =>
+      changeTransfer(next, transfer, { status: "accepted", requestId: envelope.request_id }),
+    );
+  }
   return next;
+}
+
+// Applies the result of a local upload or download.
+function applyFileResult(state, input) {
+  if (input.kind === "file_dismiss") {
+    return {
+      ...state,
+      transfers: state.transfers.filter((item) => item.key !== input.key || !isTransferEnded(item)),
+    };
+  }
+  const transfer = findTransfer(state, input.transferId);
+  if (!transfer) {
+    return state;
+  }
+  switch (input.kind) {
+    // The server may report completion before the last byte arrives here.
+    case "file_downloaded":
+      return withStatus(
+        changeTransfer(state, transfer, { status: "completed", saveUrl: input.url }),
+        "success",
+        "Downloaded. Choose Save file in Files to keep it.",
+      );
+    case "file_download_failed":
+      // An interrupted download can be retried until the transfer expires,
+      // unless the server already reported delivery and deleted the file.
+      if (isTransferEnded(transfer)) {
+        return state;
+      }
+      return withStatus(
+        changeTransfer(state, transfer, {
+          status: transfer.delivered ? "failed" : "ready",
+          detail: input.text,
+        }),
+        "error",
+        input.text,
+      );
+    default:
+      break;
+  }
+  if (isTransferEnded(transfer)) {
+    return state;
+  }
+  switch (input.kind) {
+    case "file_progress":
+      return changeTransfer(state, transfer, { percent: input.percent });
+    case "file_uploaded":
+      return changeTransfer(state, transfer, { status: "uploaded" });
+    case "file_upload_failed":
+      return withStatus(
+        changeTransfer(state, transfer, { status: "failed", detail: input.text }),
+        "error",
+        input.text,
+      );
+    case "file_download_started":
+      return changeTransfer(state, transfer, { status: "downloading", percent: 0, detail: null });
+    default:
+      return state;
+  }
 }
 
 function reduceInput(state, input, effects) {
@@ -679,6 +930,14 @@ function reduceInput(state, input, effects) {
       return state.session ? endSession(state, "info", "You left the session.", effects) : state;
     case "notice":
       return withStatus(state, input.level, input.text);
+    case "file_progress":
+    case "file_uploaded":
+    case "file_upload_failed":
+    case "file_download_started":
+    case "file_downloaded":
+    case "file_download_failed":
+    case "file_dismiss":
+      return applyFileResult(state, input);
     default:
       return state;
   }

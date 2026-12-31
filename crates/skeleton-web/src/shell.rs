@@ -512,6 +512,15 @@ aria-expanded=\"false\" aria-controls=\"participants-region\" hidden>{PARTICIPAN
 <div id=\"game-board\" class=\"lc-board\" role=\"group\" aria-label=\"{TIC_TAC_TOE} board\" hidden></div>\n\
 <p><button id=\"close-game\" type=\"button\" class=\"btn btn-sm\">Close board</button></p>\n\
 </section>\n\
+<section id=\"files-panel\" class=\"lc-files bg-base-200\" aria-labelledby=\"files-heading\" hidden>\n\
+<h3 id=\"files-heading\" class=\"font-semibold\" tabindex=\"-1\">Files</h3>\n\
+<p class=\"text-sm\">To send a file, choose Send file next to a participant in {PARTICIPANTS}. \
+The receiver must accept it first. Files are not checked for safety, so save only files you trust.</p>\n\
+<p id=\"files-empty\" class=\"text-sm\">No file transfers yet.</p>\n\
+<ul id=\"transfer-list\" class=\"lc-list\" aria-label=\"File transfers\"></ul>\n\
+<input id=\"file-input\" type=\"file\" aria-label=\"File to send\" hidden />\n\
+<p><button id=\"close-files\" type=\"button\" class=\"btn btn-sm\">Close files</button></p>\n\
+</section>\n\
 <form id=\"composer\" class=\"lc-composer\" aria-label=\"Message composer\" novalidate>\n\
 <label for=\"composer-input\" class=\"lc-sr-only\">Message</label>\n\
 <input id=\"composer-input\" name=\"message\" type=\"text\" class=\"input\" autocomplete=\"off\" \

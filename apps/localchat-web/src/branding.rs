@@ -51,12 +51,13 @@ pub fn shell_options(config: &ValidatedConfig) -> Result<ShellOptions, EndpointE
     options.module_base = SHELL_MODULE_BASE.to_owned();
     options.entry_module = Some(APP_ENTRY_PATH.to_owned());
     options.icons = ICONS.iter().map(|icon| icon.link()).collect();
-    // The shared server runs every game; the browser only renders canonical
-    // game state and sends commands. File transfer is not integrated yet,
-    // so its action stays visible but disabled.
+    // The shared server runs every game and transfer; the browser only
+    // renders canonical state and sends commands. File controls still work
+    // only when the session snapshot advertises file transfer, which the
+    // server configuration leaves off by default.
     options.features = WebFeatures {
         tic_tac_toe: Availability::Available,
-        ..WebFeatures::PLANNED
+        file_transfer: Availability::Available,
     };
     options.name_policy = policies.names;
     options.chat_display_limit = policies.chat.history_capacity();

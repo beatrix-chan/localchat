@@ -143,6 +143,8 @@ pub fn help_sections(context: &HelpContext) -> Vec<HelpSection> {
             context.file_transfer,
             vec![
                 text("A file is sent only after the receiver accepts the request. Each request names the file and its size."),
+                text("To send, select a participant in Participants, press Ctrl+F, then N and enter the file's path. To answer, press Ctrl+F, then A to accept or R to reject."),
+                text("When an accepted file is ready, press S and choose a folder. Existing files are not overwritten."),
                 text("Received files are never opened or run automatically. You choose whether to save each one."),
             ],
         ),

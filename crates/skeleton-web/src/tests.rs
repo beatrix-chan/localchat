@@ -339,6 +339,29 @@ fn game_controls_send_commands_and_render_only_canonical_state() {
 }
 
 #[test]
+fn file_controls_require_consent_and_save_only_on_request() {
+    let shell = module("shell.js");
+    for wiring in [
+        "commands.requestFile(",
+        "commands.acceptFile(",
+        "commands.rejectFile(",
+        "commands.cancelFile(",
+        "type: \"application/octet-stream\"",
+        "URL.revokeObjectURL(",
+    ] {
+        assert!(shell.contains(wiring), "shell.js is missing {wiring}");
+    }
+    // Nothing clicks the save link or navigates to a received file.
+    assert!(!shell.contains("save.click"));
+    assert!(!shell.contains("window.open"));
+    assert!(module("render.js").contains("save.download = transfer.fileName"));
+    // The token or credential goes in the Authorization header.
+    let transfers = module("transfers.js");
+    assert!(transfers.contains("setRequestHeader(\"Authorization\", `Bearer ${bearer}`)"));
+    assert!(transfers.contains("request.open(\"POST\", url)"));
+}
+
+#[test]
 fn name_input_is_bounded_by_the_core_name_policy() -> TestResult {
     let mut shell = options()?;
     shell.name_policy = NamePolicy::new(40)?;

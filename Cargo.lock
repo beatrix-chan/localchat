@@ -868,6 +868,7 @@ dependencies = [
  "futures-util",
  "ratatui",
  "rocket",
+ "sha2",
  "skeleton-core",
  "skeleton-server",
  "skeleton-tui",

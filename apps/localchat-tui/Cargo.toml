@@ -18,11 +18,13 @@ ratatui.workspace = true
 # Used only to embed the shared server: silence Rocket's console output,
 # leave Ctrl+C to the terminal interface, and learn the bound address.
 rocket.workspace = true
+# Digests that verify sent and received files.
+sha2.workspace = true
 skeleton-core = { path = "../../crates/skeleton-core" }
 skeleton-server = { path = "../../crates/skeleton-server" }
 skeleton-tui = { path = "../../crates/skeleton-tui" }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite.workspace = true
 
 [dev-dependencies]

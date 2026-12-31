@@ -53,4 +53,18 @@ export const commands = Object.freeze({
     command("game.decline", session, { invitation_id: invitationId }),
   moveTicTacToe: (session, gameId, cell) =>
     command("game.move", session, { game: "tic_tac_toe", game_id: gameId, cell }),
+  // `file` is a browser File. Only its metadata goes in the command.
+  requestFile: (session, receiverId, file) =>
+    command("file.request", session, {
+      receiver_id: receiverId,
+      file_name: file.name,
+      content_type: file.type,
+      size_bytes: file.size,
+    }),
+  acceptFile: (session, transferId) =>
+    command("file.accept", session, { transfer_id: transferId }),
+  rejectFile: (session, transferId) =>
+    command("file.reject", session, { transfer_id: transferId }),
+  cancelFile: (session, transferId) =>
+    command("file.cancel", session, { transfer_id: transferId }),
 });
