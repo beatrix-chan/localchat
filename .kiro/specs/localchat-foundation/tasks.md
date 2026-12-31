@@ -447,13 +447,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - When disabled, skip enabled-outcome tests while retaining unavailable-feature tests.
     - _Requirements: 12.1, 12.7, 12.8, 13.1, 13.3, 13.5, 13.7, 13.8, 13.9, 17.7, 17.8_
 
-- [ ] 17. Integrate optional file transfer into each product independently
-  - [ ] 17.1 Integrate consent-based file transfer into LocalChat TUI
+- [x] 17. Integrate optional file transfer into each product independently
+  - [x] 17.1 Integrate consent-based file transfer into LocalChat TUI
     - Add request, receiver consent, progress/failure/completion status, and explicit save behavior without automatic open, preview, conversion, or execution.
     - Keep the application independent of LocalChat Web.
     - _Requirements: 12.3, 12.4, 12.5, 13.12_
 
-  - [ ] 17.2 Integrate consent-based file transfer into LocalChat Web
+  - [x] 17.2 Integrate consent-based file transfer into LocalChat Web
     - Add accessible request/consent controls, authorized HTTP upload/download flow, progress/failure/completion status, and explicit browser save behavior without automatic content trust.
     - Keep the application independent of LocalChat TUI.
     - _Requirements: 12.3, 12.4, 12.5, 13.6, 13.7, 13.12_
