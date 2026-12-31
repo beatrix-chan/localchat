@@ -406,13 +406,13 @@ Implement LocalChat as a Rust workspace with one authoritative shared domain mod
     - Generate participants, designated operations, departures, and cross-transfer access attempts.
     - **Validates: Requirements 12.8, 12.9**
 
-- [ ] 16. Implement optional HTTP upload, download, and cleanup adapters
-  - [ ] 16.1 Implement the temporary-file store and streaming upload path
+- [x] 16. Implement optional HTTP upload, download, and cleanup adapters
+  - [x] 16.1 Implement the temporary-file store and streaming upload path
     - Store random server-named files outside every static root; stream with byte counting, upload/transfer deadlines, optional SHA-256 computation, and immediate authorization revocation on failure.
     - Keep blocking file work small, bounded, and cleanup-supervised.
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.11_
 
-  - [ ] 16.2 Implement authorized download and idempotent cleanup
+  - [x] 16.2 Implement authorized download and idempotent cleanup
     - Require the bound receiver and application-mapped identifier; return attachment, sanitized filename, conservative content type, and anti-sniffing headers.
     - Delete transfer state, token, and temporary bytes after completion or every failure, rejection, cancellation, expiry, departure, and session-close outcome.
     - _Requirements: 13.6, 13.7, 13.8, 13.9, 13.10, 13.12_
