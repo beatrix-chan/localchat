@@ -76,10 +76,9 @@ When the terminal is narrower than 66 columns, Participants folds away. Press <k
 | <kbd>0</kbd> to <kbd>8</kbd> | Tic-tac-toe | Place your mark in that cell |
 | <kbd>Y</kbd> / <kbd>N</kbd> | Tic-tac-toe | Accept or decline an invitation |
 | <kbd>Esc</kbd> | Tic-tac-toe | Close the board |
+| <kbd>^ Ctrl</kbd> <kbd>F</kbd> | Session | Open or close Files, when the host allows it (see [Sending files](#sending-files)) |
 | <kbd>Esc</kbd> | Session | Dismiss the status, or go back |
 | <kbd>Y</kbd> or <kbd>Enter</kbd> / <kbd>N</kbd> or <kbd>Esc</kbd> | Confirmation | Confirm or cancel |
-
-<kbd>^ Ctrl</kbd> <kbd>F</kbd> (Files) is in the action bar but shows "not available in this version" when pressed.
 
 ## Tic-tac-toe
 
@@ -113,6 +112,28 @@ When a session ends, its chat, participants, and PIN are removed from memory.
 
 Nearby sessions is available when LocalChat TUI starts with `LOCALCHAT_DISCOVERY_ENABLED=true` and the device has a current-LAN interface (a non-loopback interface with an IPv4 address and netmask). It stays off until you turn it on. Otherwise <kbd>N</kbd> and <kbd>^ Ctrl</kbd> <kbd>N</kbd> show "Nearby sessions is not available in this version." See [Creating and joining](@/user-manual/creating-and-joining.md#nearby-sessions).
 
-## Not available in this version
+## Sending files
 
-File transfer is planned. Its shortcut stays visible, help lists it, and pressing it shows a notice.
+File transfer is off by default and is not available unless the host turns it on. The person who creates the session sets these before starting LocalChat TUI:
+
+| Variable | Value |
+| --- | --- |
+| `LOCALCHAT_FILE_TRANSFER_ENABLED` | `true` |
+| `LOCALCHAT_TRANSFER_DIR` | An absolute folder where the host keeps a file only while it is being delivered. |
+
+People who join need no setting. When the host has it off, <kbd>^ Ctrl</kbd> <kbd>F</kbd> shows that the feature is not available.
+
+To send a file:
+
+1. Press <kbd>&#11134;</kbd>, then choose the receiver with <kbd>&uarr;</kbd>/<kbd>&darr;</kbd>.
+2. Press <kbd>^ Ctrl</kbd> <kbd>F</kbd> to open Files, then <kbd>N</kbd>.
+3. Type or paste the file's path and press <kbd>Enter</kbd>. Nothing is uploaded until the receiver accepts.
+
+To receive a file:
+
+1. Press <kbd>^ Ctrl</kbd> <kbd>F</kbd>. Check the sender, file name, and size, then press <kbd>A</kbd> to accept or <kbd>R</kbd> to reject.
+2. When the file shows `ready`, press <kbd>S</kbd>. The folder field starts with your Downloads folder, or the current folder if there is none. Change it if you like and press <kbd>Enter</kbd>.
+
+Nothing is saved until you press <kbd>Enter</kbd> on the folder. An existing file is never overwritten; the new one is saved as `name (1)`, `name (2)`, and so on. Characters that are unsafe in file names are replaced. An unfinished or unverified save is removed. LocalChat never opens or runs a received file, so open only files you trust.
+
+In Files, the sender can press <kbd>C</kbd> to cancel, and the receiver can press <kbd>R</kbd> to reject, at any point before delivery. If a save is interrupted, press <kbd>S</kbd> again. A transfer expires 10 minutes after the request by default, and ends when either person leaves. By default a file can be at most 25 MiB.

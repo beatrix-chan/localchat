@@ -34,7 +34,7 @@ cargo test -p skeleton-tui -p localchat-tui
 
 Run it in a real terminal, because the app switches to the alternate screen and raw mode. The smallest supported terminal is 40 columns by 12 rows; below that the app shows a "too small" screen. The command line is `localchat-tui [--bind IP] [--port PORT] [--utc-offset OFFSET] [create | join HOST]`, defined with Clap in `apps/localchat-tui/src/cli.rs`. See [Development setup](@/developer-guide/development-setup.md#run-localchat-tui) for a two-terminal session on one machine.
 
-The only data written to disk is the confirmed display name, in the user's settings folder: `%APPDATA%\localchat\tui\display-name` on Windows, otherwise `$XDG_CONFIG_HOME/localchat/tui/display-name` or `~/.config/localchat/tui/display-name`.
+Apart from received files that the user saves, the only data written to disk is the confirmed display name, in the user's settings folder: `%APPDATA%\localchat\tui\display-name` on Windows, otherwise `$XDG_CONFIG_HOME/localchat/tui/display-name` or `~/.config/localchat/tui/display-name`.
 
 ## How it runs
 
@@ -81,6 +81,7 @@ The model is the only place interface state lives, and it never authorizes anyth
 | `host` | `EmbeddedServer`: starts and stops the `skeleton-server` instance for Create session. |
 | `net`, `link`, `endpoint` | The WebSocket client, protocol envelopes with request IDs and the reconnect credential, and host address parsing. |
 | `nearby` | Wraps the LAN discovery adapter for Nearby sessions. |
+| `app/files`, `app/files_view`, `http`, `save` | File transfer: the Files view (<kbd>Ctrl</kbd>+<kbd>F</kbd>), the upload and download client, and saving without overwriting. Off unless the server enables it; see [Sending files](@/user-manual/localchat-tui.md#sending-files). |
 | `storage`, `branding` | The saved display name, and the product title, welcome copy and logo in `apps/localchat-tui/assets/`. |
 
 ## Change the TUI

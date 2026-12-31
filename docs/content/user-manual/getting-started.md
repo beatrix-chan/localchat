@@ -5,11 +5,11 @@ weight = 1
 
 ## What LocalChat is
 
-LocalChat is for temporary chat. Ephemeral means a session exists only in memory and everything is gone when it ends: chat, participants, and the PIN. The only thing LocalChat TUI or LocalChat Web keeps on your device is your display name.
+LocalChat is for temporary chat. Ephemeral means a session exists only in memory and everything is gone when it ends: chat, participants, and the PIN. The only thing LocalChat TUI or LocalChat Web keeps on your device by itself is your display name; a received file stays only if you save it.
 
 ## Status
 
-LocalChat TUI works for local network sessions, and LocalChat Web works for hosted web sessions in a browser: display names, creating and joining with a PIN and host approval, participants, and chat. Both apps also have Tic-tac-toe. LocalChat TUI also has Nearby sessions when started with `LOCALCHAT_DISCOVERY_ENABLED=true` on a device with a current-LAN interface; see [Creating and joining](@/user-manual/creating-and-joining.md#nearby-sessions). The Render public demo and file sharing are not available yet *(planned)*.
+LocalChat TUI works for local network sessions, and LocalChat Web works for hosted web sessions in a browser: display names, creating and joining with a PIN and host approval, participants, and chat. Both apps also have Tic-tac-toe. LocalChat TUI also has Nearby sessions when started with `LOCALCHAT_DISCOVERY_ENABLED=true` on a device with a current-LAN interface; see [Creating and joining](@/user-manual/creating-and-joining.md#nearby-sessions). Both apps have optional [file sharing](@/user-manual/file-sharing.md), off by default. The Render public demo is not available yet *(planned)*.
 
 ## Requirements
 

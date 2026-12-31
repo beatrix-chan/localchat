@@ -39,7 +39,7 @@ In hosted mode (`LOCALCHAT_ENV=demo`) the code requires `PORT` and an `https` `L
 
 The limits (`LOCALCHAT_MAX_*` and `*_SECS`) and all other names are in `crates/skeleton-server/src/config/keys.rs`, and the defaults are in `crates/skeleton-server/src/config/defaults.rs`. LocalChat TUI reads the same names for its embedded server, and LocalChat Web for its service. The application does not read `RUST_LOG`.
 
-File transfer is not available to users yet: the server has upload and download routes, but neither application offers file transfer. When `LOCALCHAT_FILE_TRANSFER_ENABLED` is `true`, `LOCALCHAT_TRANSFER_DIR` must be an absolute directory outside any served directory. The server creates it at startup, keeps a lock file (`.localchat-transfer.lock`) in it, and removes temporary files (`upload-<hex>.part`) left by a crash unless another running server holds the lock. A download whose client stops reading keeps its connection open until the client disconnects or the server shuts down, even after the transfer expires and its file is deleted.
+Both applications offer file transfer, which is off by default; `render.yaml` keeps it off for the Public Demo. When `LOCALCHAT_FILE_TRANSFER_ENABLED` is `true`, `LOCALCHAT_TRANSFER_DIR` must be an absolute directory outside any served directory. The server creates it at startup, keeps a lock file (`.localchat-transfer.lock`) in it, and removes temporary files (`upload-<hex>.part`) left by a crash unless another running server holds the lock. A download whose client stops reading keeps its connection open until the client disconnects or the server shuts down, even after the transfer expires and its file is deleted.
 
 ## Documentation at `/docs/`
 

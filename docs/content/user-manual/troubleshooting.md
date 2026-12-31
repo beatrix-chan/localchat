@@ -66,4 +66,10 @@ On Windows PowerShell, run `$env:LOCALCHAT_DISCOVERY_ENABLED = "true"` first. If
 - A firewall may block mDNS, which uses UDP port 5353. Allow LocalChat TUI on private networks.
 - Press <kbd>R</kbd> to refresh. A host that quit drops out of the list within about 30 seconds.
 
-File transfer is not available yet, so there is nothing to troubleshoot for it *(planned)*.
+## File transfer says it is not available
+
+File transfer is off by default. The person who runs the server must start it with `LOCALCHAT_FILE_TRANSFER_ENABLED=true` and `LOCALCHAT_TRANSFER_DIR` set to an absolute folder, then you create a new session. See [File sharing](@/user-manual/file-sharing.md).
+
+## A file transfer is stuck after reconnecting
+
+Events missed while you were disconnected are not replayed. Cancel the transfer and send the file again.

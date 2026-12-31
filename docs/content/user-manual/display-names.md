@@ -23,7 +23,7 @@ You can change it later from the start screen with <kbd>E</kbd>. A rejected edit
 
 ## Saved name
 
-LocalChat TUI saves your confirmed name on this device and offers it as "Your saved name:" next time. It is the only thing the app saves.
+LocalChat TUI saves your confirmed name on this device and offers it as "Your saved name:" next time. Apart from received files you choose to save, it is the only thing the app saves.
 
 | Platform | File |
 | --- | --- |

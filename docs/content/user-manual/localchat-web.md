@@ -17,7 +17,7 @@ Before your first session, the page suggests a display name such as `brave-otter
 - **Generate a new name** draws another.
 - **Edit name** opens a field. **Save name** checks the name and keeps it; **Cancel** closes the field.
 
-Names use only lowercase letters, digits, and hyphens, at most 32 characters by default. The server checks every name again. Your browser saves the confirmed name for next time (in `localStorage` for this site). It is the only thing LocalChat Web saves. Clear this site's data in your browser to forget it. To change your name later, choose **Edit name** on the start screen.
+Names use only lowercase letters, digits, and hyphens, at most 32 characters by default. The server checks every name again. Your browser saves the confirmed name for next time (in `localStorage` for this site). Apart from received files you choose to save, it is the only thing LocalChat Web saves. Clear this site's data in your browser to forget it. To change your name later, choose **Edit name** on the start screen.
 
 ## Create session
 
@@ -53,4 +53,24 @@ The server accepts a live connection only from its own page. Open LocalChat Web 
 
 **Tic-tac-toe** in the action bar opens and closes the board. See [Tic-tac-toe](@/user-manual/tic-tac-toe.md) for inviting, answering, and playing.
 
-**Files** is in the action bar but not available in this version *(planned)*. LAN discovery is never available in LocalChat Web.
+## Files
+
+File transfer is off unless the person running the server turns it on with `LOCALCHAT_FILE_TRANSFER_ENABLED=true` and sets `LOCALCHAT_TRANSFER_DIR` to an absolute directory outside the web files. While it is off, **Files** says the feature is not available on this server.
+
+To send a file:
+
+1. Choose **Send file** next to the person in Participants and pick one file.
+2. Wait for them to accept. The upload then starts by itself.
+3. The **Files** panel shows upload progress, then **Delivered** once they have downloaded it.
+
+To receive a file:
+
+1. The **Files** panel opens with the file name, size, and sender. Choose **Accept** or **Reject**.
+2. When it is ready, choose **Download**.
+3. Choose **Save file** to save it with your browser. LocalChat never opens or previews a received file.
+
+The sender can **Cancel** an unfinished transfer, and the receiver can **Cancel** after accepting. An interrupted download can be tried again until the transfer expires. **Dismiss** removes a finished entry, so save a downloaded file before you dismiss it, leave the session, or close the page.
+
+Files are not checked for safety, so save only files you trust. By default the server allows up to 25 MiB per file, or 5 MiB in hosted mode (`LOCALCHAT_ENV=demo`), and a transfer expires 10 minutes after the request, or 5 in hosted mode. The server keeps the file only while the transfer is active.
+
+LAN discovery is never available in LocalChat Web.

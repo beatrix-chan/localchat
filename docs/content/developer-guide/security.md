@@ -53,7 +53,7 @@ Any port from 1 through 65535, written with at most five digits, is accepted. A 
 - The embedded server listens on `127.0.0.1` unless the host passes `--bind`, so a new session is reachable only from the same device by default.
 - A joiner's client sends the typed address as its `Host` header. Joining by IP address always works. Joining by host name, such as `laptop.local`, works only when that name is in `LOCALCHAT_ALLOWED_HOSTS` on the host's server.
 - The PIN is typed in the interface and never accepted as a command-line argument.
-- The only file written is the confirmed display name. Chat, participants, PINs and credentials stay in memory.
+- The only files written are the confirmed display name and received files the user saves. Chat, participants, PINs and credentials stay in memory.
 - The client accepts server messages up to 8 MiB and connects only with `ws://` to the shared events route. Typed host addresses cannot carry a scheme, path, query, or user information.
 - The app writes no logs to the terminal and installs no `tracing` subscriber.
 
@@ -78,4 +78,5 @@ Any port from 1 through 65535, written with at most five digits, is accepted. A 
 
 - A PIN is a join code, not strong authentication.
 - Local network sessions use plain WebSocket (`ws://`) without encryption. Anyone who can watch the network can read messages and the PIN, so use LocalChat TUI only on trusted networks.
+- File transfer in local network sessions uses plain HTTP without encryption. LocalChat Web sends no SHA-256 digest, so its uploads are checked for size only.
 - No encryption beyond what HTTPS gives the hosted demo *(planned)*.

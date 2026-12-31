@@ -46,7 +46,7 @@ actions = [
 ]
 +++
 
-**Status: early development.** The shared crates are built. LocalChat TUI can create and join local network sessions and chat, and LocalChat Web can create and join hosted web sessions and chat in a browser. Both apps have Tic-tac-toe. File sharing and the Render public demo are not available yet *(planned)*. Pages say plainly what is built and what is planned.
+**Status: early development.** The shared crates are built. LocalChat TUI can create and join local network sessions and chat, and LocalChat Web can create and join hosted web sessions and chat in a browser. Both apps have Tic-tac-toe. Both apps have optional file sharing, off by default. The Render public demo is not available yet *(planned)*. Pages say plainly what is built and what is planned.
 
 ## Quick start commands
 

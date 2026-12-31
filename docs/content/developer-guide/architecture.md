@@ -57,7 +57,7 @@ When the feature is available:
 
 `TuiModel` holds all terminal state: the display-name screen, Join session form, connection state, the session's canonical presence, bounded chat history with a scroll anchor, the message field, Tic-tac-toe view state, and the status line. `keymap::map_key` turns crossterm key events into `TuiAction` values. The model reduces actions, server events, and connection reports, and returns `TuiEffect` values. The application performs those effects: networking, the local server, secure random names, and saving the display name. `render` draws the model; the layout depends only on the frame size.
 
-The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe on, and turns Nearby sessions on only when it has a discovery adapter (see above).
+The model never authorizes anything. Commands go to the server, and only server events change presence, chat, or game state. Nearby sessions and file transfer keep their shortcuts but show a "not available in this version" notice until the application turns them on; LocalChat TUI turns Tic-tac-toe and file transfer on, and turns Nearby sessions on only when it has a discovery adapter (see above). File transfer also needs the server to advertise it in the session snapshot.
 
 ## Inside `skeleton-web`
 
@@ -67,9 +67,10 @@ The model never authorizes anything. Commands go to the server, and only server 
 
 | Module | Role |
 | --- | --- |
-| `shell.js` | `mountShell(root, hooks)`: wires controls, owns the WebSocket, performs reducer effects, moves focus on screen changes, reconnects after 1, 2, 4, 8, and 16 seconds with `session.reconnect`. Hooks: `generateName`, `validateName`, `loadName`, `saveName`, `onFiles`. |
+| `shell.js` | `mountShell(root, hooks)`: wires controls, owns the WebSocket, performs reducer effects, moves focus on screen changes, reconnects after 1, 2, 4, 8, and 16 seconds with `session.reconnect`. Hooks: `generateName`, `validateName`, `loadName`, `saveName`. |
+| `transfers.js` | Authorized same-origin `POST` for file upload and download, with progress. The token or credential travels only in the `Authorization` header. |
 | `start.js` | Default entry that mounts the shell with no hooks. |
-| `reducer.js` | Pure `reduce(state, input)` returning `{ state, effects }`. Handles every server event in the catalog; transfer events are ignored. A payload that does not match the protocol leaves state unchanged and shows the malformed-message error. |
+| `reducer.js` | Pure `reduce(state, input)` returning `{ state, effects }`. Handles every server event in the catalog, including file transfer events. A payload that does not match the protocol leaves state unchanged and shows the malformed-message error. |
 | `render.js` | Updates the DOM by key with `textContent` only, so focus and scroll position survive updates. |
 | `viewport.js` | Keeps following new messages at the bottom, or keeps the first visible message in place after the user scrolls up. |
 | `protocol.js` | Command envelopes with a `req_` request ID from `crypto.getRandomValues`. |
@@ -91,7 +92,7 @@ The app composes the three shared crates for `Realm::LocalNetwork` only. It has 
 | `main` | Parses the command line, validates the server configuration, picks the first display name, and starts the Tokio runtime. Errors print before the terminal changes. |
 | `cli` | Clap commands `create` and `join HOST`, and `--bind`, `--port`, `--utc-offset`. `--bind` and `--port` override `LOCALCHAT_BIND_ADDR` and `PORT`. The PIN is never an argument. |
 | `branding` | Title, welcome copy, and the minimalist ASCII logo from `apps/localchat-tui/assets/`, trimmed to its drawing. |
-| `storage` | Saves and loads the confirmed display name, the only data kept between runs. |
+| `storage` | Saves and loads the confirmed display name, the only data the app keeps between runs by itself. |
 | `terminal` | Raw mode and the alternate screen through `ratatui::try_init`, restored on drop and on panic; a thread that reads crossterm input. |
 | `app` | The event loop and the handler for every `TuiEffect`. |
 | `host` | Starts and stops the embedded `skeleton-server` for Create session. |
