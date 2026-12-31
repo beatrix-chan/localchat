@@ -181,7 +181,7 @@ pub struct InvalidRelativeUrlPath;
 pub enum TransferFailureReason {
     /// The receiver rejected the request.
     Rejected,
-    /// The sender cancelled the transfer.
+    /// The sender, or a receiver who had accepted, cancelled the transfer.
     Cancelled,
     /// The upload did not finish within the upload timeout.
     TimedOut,

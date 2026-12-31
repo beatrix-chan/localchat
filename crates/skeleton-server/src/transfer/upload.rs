@@ -8,12 +8,13 @@
 //!
 //! | Status | Meaning |
 //! | --- | --- |
-//! | `202` | All declared bytes are stored. The file is not yet verified or downloadable |
+//! | `202` | The upload passed size and digest checks; the receiver got `file.ready` |
 //! | `403` | Refused `Host`, `Origin`, session, transfer, or token |
 //! | `404` | File transfer is disabled, or a malformed identifier |
 //! | `408` | The upload timeout or transfer deadline passed |
 //! | `409` | The transfer ended while uploading |
 //! | `413` / `400` | More / fewer bytes than declared |
+//! | `422` | The bytes do not match the declared SHA-256 digest |
 //! | `429` / `503` | Rate limited / shutting down |
 //! | `500` | Temporary storage failed |
 
@@ -26,6 +27,8 @@ use rocket::data::{Data, ToByteUnit};
 use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome, Request};
 use rocket::State;
+use sha2::{Digest, Sha256};
+use skeleton_core::protocol::transfer::Sha256Digest;
 use skeleton_core::{SessionId, TransferFailure, TransferId, TransferOutcome, UploadToken};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -59,6 +62,34 @@ struct Upload {
     session_id: SessionId,
     transfer_id: TransferId,
     failure: Option<TransferFailure>,
+}
+
+impl Upload {
+    /// Marks the stored file verified and sends `file.ready` to the receiver.
+    fn deliver(mut self, sha256: Sha256Digest) -> Result<Status, Status> {
+        // Close the writer first, so the file is claimable once announced.
+        self.store.finish(&self.transfer_id, true);
+        let now = self.state.now().map_err(|_| Status::InternalServerError)?;
+        let mut verified = false;
+        let applied =
+            self.state
+                .registry()
+                .apply(self.state.realm(), &self.session_id, |session| {
+                    let ready = session.mark_upload_verified(&self.transfer_id, Some(sha256), now);
+                    verified = ready.is_ok();
+                    ready.map(Effects::from).unwrap_or_default()
+                });
+        if let Ok(committed) = applied {
+            self.state.finish_transition(committed);
+        }
+        if !verified {
+            // The transfer ended or reached its deadline in the meantime.
+            self.failure = Some(TransferFailure::TimedOut);
+            return Err(Status::Conflict);
+        }
+        self.failure = None;
+        Ok(Status::Accepted)
+    }
 }
 
 impl Drop for Upload {
@@ -115,31 +146,30 @@ pub(crate) async fn upload(
     // Redeem and reserve under one session lock, so no cleanup can run
     // between them.
     let mut redeemed = None;
+    // A refused token changes nothing, so it has no effects to run.
     let applied = state
         .registry()
         .apply(state.realm(), &session_id, |session| {
-            match session.redeem_upload(&transfer_id, token.0.as_ref(), now) {
-                Ok(()) => {
-                    redeemed = session.transfer(&transfer_id).map(|transfer| {
-                        let revoked = store.reserve(&session_id, &transfer_id, &name);
-                        let size = transfer.file().size_bytes();
-                        let left = transfer
-                            .expires_at()
-                            .as_unix_millis()
-                            .saturating_sub(now.as_unix_millis());
-                        (revoked, size, Duration::from_millis(left))
-                    });
-                    Effects::default()
-                }
-                Err(refused) => Effects {
-                    cleanup: refused.steps,
-                    ..Effects::default()
-                },
+            if session
+                .redeem_upload(&transfer_id, token.0.as_ref(), now)
+                .is_ok()
+            {
+                redeemed = session.transfer(&transfer_id).map(|transfer| {
+                    let revoked = store.reserve(&session_id, &transfer_id, &name);
+                    let size = transfer.file().size_bytes();
+                    let declared = transfer.file().sha256().copied();
+                    let left = transfer
+                        .expires_at()
+                        .as_unix_millis()
+                        .saturating_sub(now.as_unix_millis());
+                    (revoked, size, declared, Duration::from_millis(left))
+                });
             }
+            Effects::default()
         })
         .map_err(|_| Status::Forbidden)?;
     state.finish_transition(applied);
-    let (revoked, size, left) = redeemed.ok_or(Status::Forbidden)?;
+    let (revoked, size, declared, left) = redeemed.ok_or(Status::Forbidden)?;
 
     let mut upload = Upload {
         state: state.clone(),
@@ -166,26 +196,34 @@ pub(crate) async fn upload(
         received = tokio::time::timeout(deadline, received) =>
             received.unwrap_or(Err(TransferFailure::TimedOut)),
     };
-    upload.failure = result.err();
+    let result = result.and_then(|computed| match declared {
+        Some(declared) if declared != computed => Err(TransferFailure::HashMismatch),
+        _ => Ok(computed),
+    });
+    upload.failure = match result {
+        Ok(computed) => return upload.deliver(computed),
+        Err(failure) => Some(failure),
+    };
     match upload.failure {
-        None if revoked.is_cancelled() => Err(Status::Conflict),
-        None => Ok(Status::Accepted),
+        None => Err(Status::InternalServerError),
         Some(TransferFailure::SizeLimitExceeded) => Err(Status::PayloadTooLarge),
         Some(TransferFailure::SizeMismatch) => Err(Status::BadRequest),
         Some(TransferFailure::TimedOut) => Err(Status::RequestTimeout),
         Some(TransferFailure::SessionEnded) => Err(Status::ServiceUnavailable),
+        Some(TransferFailure::HashMismatch) => Err(Status::UnprocessableEntity),
         Some(_) => Err(Status::InternalServerError),
     }
 }
 
 /// Copies `body` into `file` in bounded chunks, requiring exactly `size`
 /// bytes. `size` was validated against the configured maximum at request
-/// time.
+/// time. Returns the SHA-256 digest of the stored bytes.
 async fn receive(
     mut body: impl AsyncRead + Unpin,
     mut file: tokio::fs::File,
     size: u64,
-) -> Result<(), TransferFailure> {
+) -> Result<Sha256Digest, TransferFailure> {
+    let mut hasher = Sha256::new();
     let storage = |_| TransferFailure::StorageFailure;
     let mut chunk = vec![0_u8; CHUNK_BYTES];
     let mut received = 0_u64;
@@ -201,11 +239,12 @@ async fn receive(
         if received > size {
             return Err(TransferFailure::SizeLimitExceeded);
         }
+        hasher.update(&chunk[..read]);
         file.write_all(&chunk[..read]).await.map_err(storage)?;
     }
     file.flush().await.map_err(storage)?;
     if received == size {
-        Ok(())
+        Ok(Sha256Digest::from_bytes(hasher.finalize().into()))
     } else {
         Err(TransferFailure::SizeMismatch)
     }

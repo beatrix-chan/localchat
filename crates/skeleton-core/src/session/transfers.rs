@@ -1,9 +1,10 @@
 //! File-transfer consent, upload authorization, and terminal cleanup.
 //!
 //! The acting participant is always the server-verified sender of a command.
-//! Only the receiver can accept or reject a request, only the sender can
-//! cancel it and upload, and only the receiver can download. Accepting issues
-//! a one-time [`UploadToken`] to the sender that expires with the transfer.
+//! Only the receiver can accept or reject (before or after accepting), only
+//! the sender can upload or send `file.cancel`, and only the receiver can
+//! download. Accepting issues a one-time [`UploadToken`] to the sender that
+//! expires with the transfer. A refused upload token changes nothing.
 //! Every ended transfer is removed from the session at once, and its cleanup
 //! steps revoke the authorization, delete the temporary file, and notify the
 //! parties still admitted. Nothing here touches files or sockets.
@@ -12,7 +13,8 @@ use super::admission::fresh_identifier;
 use super::plan::{CleanupAction, Delivery, Recipient};
 use super::state::Session;
 use crate::protocol::transfer::{
-    FileAuthorized, FileRequest, FileRequestReceived, FileRequested, RelativeUrlPath, TransferEvent,
+    FileAuthorized, FileReady, FileRequest, FileRequestReceived, FileRequested, RelativeUrlPath,
+    Sha256Digest, TransferEvent,
 };
 use crate::protocol::ServerEvent;
 use crate::transfer::{
@@ -25,16 +27,6 @@ use crate::{
 };
 
 const UPLOAD_TOKEN_BYTES: usize = 32;
-
-/// A refused upload attempt. The server must run `steps`, which are empty
-/// unless the attempt ended an existing transfer.
-#[derive(Debug)]
-pub struct UploadRefused {
-    /// Why the upload was refused.
-    pub error: DomainError,
-    /// Cleanup for the failed transfer, including `file.failed` notices.
-    pub steps: Vec<CleanupAction>,
-}
 
 impl Session {
     /// Returns one unfinished transfer.
@@ -118,12 +110,9 @@ impl Session {
         let transfer = self.requested_from_receiver(actor, transfer_id, now)?;
         let token = generate_upload_token(random)?;
         // Server identifiers are always valid path segments.
-        let upload_url = RelativeUrlPath::parse(format!(
-            "/api/sessions/{}/files/{}/upload",
-            self.id.as_str(),
-            transfer_id.as_str()
-        ))
-        .map_err(|_| RandomError::Unavailable)?;
+        let upload_url = self
+            .file_url(transfer_id, "upload")
+            .map_err(|_| RandomError::Unavailable)?;
         let expires_at = transfer.expires_at();
         let authorization =
             UploadAuthorization::new(token.clone(), transfer.upload_binding(), expires_at);
@@ -145,15 +134,26 @@ impl Session {
     }
 
     /// Handles `file.reject` from the receiver, deleting the transfer and
-    /// notifying the sender.
+    /// notifying the parties.
+    ///
+    /// An unanswered request ends as rejected. After accepting, the receiver
+    /// can still send it until the transfer ends, which cancels the transfer.
     pub fn reject_file(
         &mut self,
         actor: &ParticipantId,
         transfer_id: &TransferId,
         now: Timestamp,
     ) -> Result<Vec<CleanupAction>, DomainError> {
-        self.requested_from_receiver(actor, transfer_id, now)?;
-        let steps = self.end_transfer(transfer_id, TransferOutcome::Rejected)?;
+        let transfer = self.live_transfer(actor, transfer_id, now)?;
+        if transfer.receiver_id() != actor {
+            return Err(TransferError::NotAuthorized.into());
+        }
+        let outcome = if transfer.status() == TransferStatus::Requested {
+            TransferOutcome::Rejected
+        } else {
+            TransferOutcome::Cancelled
+        };
+        let steps = self.end_transfer(transfer_id, outcome)?;
         self.record_activity(now);
         Ok(steps)
     }
@@ -177,47 +177,86 @@ impl Session {
     /// Redeems the upload token presented for `transfer_id`, moving the
     /// transfer to [`TransferStatus::Uploading`].
     ///
-    /// A missing, expired, reused, or mismatched token refuses the upload and
-    /// fails the transfer. An unknown transfer changes nothing.
+    /// A missing, expired, reused, or mismatched token refuses only this
+    /// attempt: the transfer, its authorization, and any upload in progress
+    /// stay as they are.
     pub fn redeem_upload(
         &mut self,
         transfer_id: &TransferId,
         presented: Option<&UploadToken>,
         now: Timestamp,
-    ) -> Result<(), UploadRefused> {
-        let unchanged = |error| UploadRefused {
-            error,
-            steps: Vec::new(),
-        };
-        self.ensure_active().map_err(unchanged)?;
-        let Some(transfer) = self.transfers.get_mut(transfer_id) else {
-            return Err(unchanged(TransferError::Unavailable.into()));
-        };
+    ) -> Result<(), DomainError> {
+        self.ensure_active()?;
+        let transfer = self
+            .transfers
+            .get_mut(transfer_id)
+            .ok_or(TransferError::Unavailable)?;
         let binding = transfer.upload_binding();
-        let redeemed = match transfer.upload_authorization.as_mut() {
-            Some(authorization) => authorization.redeem(presented, &binding, now),
-            None => Err(TransferError::TokenInvalid),
-        };
-        match redeemed {
-            Ok(()) => {
-                transfer.status = TransferStatus::Uploading { received_bytes: 0 };
-                self.record_activity(now);
-                Ok(())
-            }
-            Err(error) => Err(UploadRefused {
-                error: error.into(),
-                steps: self
-                    .end_transfer(
-                        transfer_id,
-                        TransferOutcome::Failed(TransferFailure::AuthorizationFailed),
-                    )
-                    .unwrap_or_default(),
-            }),
+        transfer
+            .upload_authorization
+            .as_mut()
+            .ok_or(TransferError::TokenInvalid)?
+            .redeem(presented, &binding, now)?;
+        transfer.status = TransferStatus::Uploading { received_bytes: 0 };
+        self.record_activity(now);
+        Ok(())
+    }
+
+    /// Records that the upload passed the server's size and digest checks,
+    /// moving the transfer from [`TransferStatus::Uploading`] to
+    /// [`TransferStatus::ReadyForDownload`], and returns `file.ready` for the
+    /// receiver. `sha256` is the digest the server computed, if any.
+    ///
+    /// Fails without changing anything when the transfer is unknown,
+    /// expired, or not uploading, or when a declared digest exists and
+    /// `sha256` does not equal it. Call it only after validation; it performs
+    /// no authorization.
+    pub fn mark_upload_verified(
+        &mut self,
+        transfer_id: &TransferId,
+        sha256: Option<Sha256Digest>,
+        now: Timestamp,
+    ) -> Result<Vec<Delivery>, DomainError> {
+        self.ensure_active()?;
+        let download_url = self
+            .file_url(transfer_id, "download")
+            .map_err(|_| TransferError::Unavailable)?;
+        let transfer = self
+            .transfers
+            .get_mut(transfer_id)
+            .ok_or(TransferError::Unavailable)?;
+        if now >= transfer.expires_at() {
+            return Err(TransferError::Expired.into());
         }
+        if !matches!(transfer.status(), TransferStatus::Uploading { .. }) {
+            return Err(TransferError::Unavailable.into());
+        }
+        let file = transfer.file();
+        if file.sha256().is_some() && file.sha256() != sha256.as_ref() {
+            return Err(TransferError::HashMismatch.into());
+        }
+        let delivery = to_participant(
+            transfer.receiver_id(),
+            TransferEvent::Ready(FileReady {
+                transfer_id: transfer_id.clone(),
+                download_url,
+                file_name: file.file_name().as_str().to_owned(),
+                content_type: file.content_type().as_str().to_owned(),
+                size_bytes: file.size_bytes(),
+                sha256,
+            }),
+        );
+        transfer.status = TransferStatus::ReadyForDownload { sha256 };
+        self.record_activity(now);
+        Ok(vec![delivery])
     }
 
     /// Returns the verified transfer `actor` may download. Only the receiver
     /// is authorized.
+    ///
+    /// Authorizing changes nothing, so the receiver can retry an interrupted
+    /// download until the transfer expires. The server ends the transfer as
+    /// completed only after sending every byte.
     pub fn authorize_download(
         &self,
         actor: &ParticipantId,
@@ -321,6 +360,19 @@ impl Session {
         } else {
             Ok(transfer)
         }
+    }
+
+    /// Builds the origin-relative `upload` or `download` path of a transfer.
+    fn file_url(
+        &self,
+        transfer_id: &TransferId,
+        action: &str,
+    ) -> Result<RelativeUrlPath, crate::protocol::transfer::InvalidRelativeUrlPath> {
+        RelativeUrlPath::parse(format!(
+            "/api/sessions/{}/files/{}/{action}",
+            self.id.as_str(),
+            transfer_id.as_str()
+        ))
     }
 
     /// Returns a transfer still awaiting `actor`'s consent.
